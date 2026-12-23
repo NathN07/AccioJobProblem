@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
@@ -64,7 +64,12 @@ export async function GET(request: Request) {
   const rescuedRows = await db
     .select({ conversationId: agentOutcomes.conversationId })
     .from(agentOutcomes)
-    .where(inArray(agentOutcomes.action, [...RESCUED_ACTIONS]));
+    .where(
+      and(
+        inArray(agentOutcomes.action, [...RESCUED_ACTIONS]),
+        isNotNull(agentOutcomes.customerConfirmedAt),
+      ),
+    );
 
   const rescuedIds = new Set(rescuedRows.map((row) => row.conversationId));
   const resolvedRows = all.filter(

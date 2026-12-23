@@ -29,6 +29,7 @@ function time(value: string): string {
 export default function CustomerChat({ token }: { token: string }) {
   const [data, setData] = useState<ChatPayload | null>(null);
   const [text, setText] = useState("");
+  const [pendingMessageId, setPendingMessageId] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -67,6 +68,8 @@ export default function CustomerChat({ token }: { token: string }) {
     setSending(true);
     setError("");
     const outgoing = text;
+    const messageId = pendingMessageId || crypto.randomUUID();
+    setPendingMessageId(messageId);
     setText("");
 
     try {
@@ -75,11 +78,12 @@ export default function CustomerChat({ token }: { token: string }) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: outgoing }),
+          body: JSON.stringify({ text: outgoing, message_id: messageId }),
         },
       );
       const body = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Message could not be sent.");
+      setPendingMessageId("");
       await load();
     } catch (cause) {
       setText(outgoing);

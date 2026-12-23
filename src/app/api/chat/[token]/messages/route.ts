@@ -10,7 +10,7 @@ import {
   timelineEvents,
 } from "@/db/schema";
 import { encryptText } from "@/server/security/crypto";
-import { maskPii, redactForLogs } from "@/server/agent/pii";
+import { maskPii } from "@/server/agent/pii";
 import { decryptPrivateData } from "@/server/services/conversations";
 import {
   createInternalCallSignature,

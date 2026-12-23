@@ -153,6 +153,7 @@ export default function OpsDashboard() {
     async function refresh() {
       try {
         await loadDashboard();
+        if (selectedId) await loadDetail(selectedId);
         if (active) setError("");
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Refresh failed.");
@@ -166,7 +167,7 @@ export default function OpsDashboard() {
       active = false;
       window.clearInterval(interval);
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, loadDetail, selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;

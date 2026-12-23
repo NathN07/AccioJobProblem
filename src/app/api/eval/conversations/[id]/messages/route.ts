@@ -35,6 +35,7 @@ import { verifyInternalCallSignature } from "@/server/security/chat-token";
 
 const requestSchema = z.object({
   text: z.string().trim().min(1).max(4_000),
+  message_id: z.string().uuid().optional(),
 });
 
 type RouteContext = {
@@ -197,9 +198,11 @@ export async function POST(request: Request, context: RouteContext) {
 
     // The required eval request body has no client message ID. Use a stable
     // conversation+text key so an HTTP retry cannot create another TMS action.
-    const turnKey = createHash("sha256")
-      .update(conversation.id + ":" + parsed.data.text.trim().toLocaleLowerCase())
-      .digest("hex");
+    const turnKey = parsed.data.message_id
+      ? parsed.data.message_id
+      : createHash("sha256")
+          .update(conversation.id + ":" + parsed.data.text.trim().toLocaleLowerCase())
+          .digest("hex");
     const providerMessageId = "eval-" + turnKey;
 
     const [inbound] = await db
