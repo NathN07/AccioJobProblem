@@ -212,15 +212,17 @@ export async function createConversationFromNdr(
     detailsRedacted: { language, channel: "web_chat" },
   });
 
-  await db
-    .insert(scheduledJobs)
-    .values({
-      jobType: "ndr_reminder",
-      dedupeKey: "reminder:" + conversation.id,
-      payloadRedacted: { conversationId: conversation.id },
-      runAt: new Date(now.getTime() + 30 * 60 * 1_000),
-    })
-    .onConflictDoNothing();
+  if (brand.config.reminderEnabled !== false) {
+    await db
+      .insert(scheduledJobs)
+      .values({
+        jobType: "ndr_reminder",
+        dedupeKey: "reminder:" + conversation.id,
+        payloadRedacted: { conversationId: conversation.id },
+        runAt: new Date(now.getTime() + 30 * 60 * 1_000),
+      })
+      .onConflictDoNothing();
+  }
 
   return { conversationId: conversation.id, shipmentId: shipment.id, openingText };
 }
