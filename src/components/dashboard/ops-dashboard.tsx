@@ -113,6 +113,7 @@ export default function OpsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState("");
 
   const loadDashboard = useCallback(async () => {
     const query = new URLSearchParams({ status, reason, language });
@@ -254,6 +255,33 @@ export default function OpsDashboard() {
     }
   }
 
+  async function registerWebhooks() {
+    setBusy(true);
+    setWebhookStatus("");
+    setError("");
+    try {
+      const response = await fetch("/api/ops/integrations/webhook", {
+        method: "POST",
+      });
+      const body = (await response.json()) as {
+        registered?: number;
+        failed?: number;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(body.error ?? "Could not register TMS webhooks.");
+      }
+      setWebhookStatus(
+        "Registered " + (body.registered ?? 0) +
+          " webhook(s); " + (body.failed ?? 0) + " failed.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Webhook registration failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function logout() {
     await fetch("/api/ops/auth", { method: "DELETE" });
     window.location.assign("/ops/login");
@@ -289,12 +317,27 @@ export default function OpsDashboard() {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Shipment operations</h1>
             <p className="mt-1 text-sm text-slate-500">Monitor NDR conversations, review outcomes and take over when needed.</p>
           </div>
-          <button
-            onClick={() => void loadDashboard()}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
-          >
-            Refresh now
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => window.location.assign("/ops/brands")}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
+            >
+              Brand settings
+            </button>
+            <button
+              onClick={() => void registerWebhooks()}
+              disabled={busy}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+            >
+              Register TMS webhooks
+            </button>
+            <button
+              onClick={() => void loadDashboard()}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
+            >
+              Refresh now
+            </button>
+          </div>
         </div>
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -312,6 +355,9 @@ export default function OpsDashboard() {
           ))}
         </section>
 
+        {webhookStatus ? (
+          <p className="mb-3 text-xs text-emerald-700">{webhookStatus}</p>
+        ) : null}
         {error ? (
           <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
         ) : null}
