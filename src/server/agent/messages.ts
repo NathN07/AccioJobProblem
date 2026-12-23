@@ -175,3 +175,13 @@ export function writebackFailureMessage(language: Language): string {
   };
   return messages[language];
 }
+
+export function landmarkCapturedMessage(language: Language): string {
+  const messages: Record<Language, string> = {
+    en: "Thank you. I have noted the landmark. Please also share the house or flat details and the 6-digit PIN code so I can verify the full address.",
+    hinglish: "Thank you, landmark note kar liya hai. Please house/flat details aur 6-digit pincode bhi bhej dijiye, taaki full address verify kar sakun.",
+    hi: "धन्यवाद। लैंडमार्क नोट कर लिया है। कृपया घर या फ्लैट का विवरण और 6 अंकों का पिनकोड भी भेजें, ताकि पूरा पता सत्यापित किया जा सके।",
+    ta: "நன்றி. அடையாளத்தை பதிவு செய்துள்ளேன். முழு முகவரியை சரிபார்க்க வீட்டின் விவரமும் 6 இலக்க அஞ்சல் குறியீடும் அனுப்புங்கள்.",
+  };
+  return messages[language];
+}

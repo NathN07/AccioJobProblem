@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -19,6 +19,7 @@ import { orchestrateCustomerReply } from "@/server/agent/orchestrator";
 import { isAllowedReattemptDate } from "@/server/agent/extractor";
 import {
   clarificationMessage,
+  landmarkCapturedMessage,
   confirmationMessage,
   noPromiseMessage,
   pincodeUnavailableMessage,
@@ -189,16 +190,10 @@ export async function POST(request: Request, context: RouteContext) {
       pincode: privateData.pincode,
     });
 
-    // A retry with the same previous conversation state has the same key. A
-    // later turn uses the updated lastMessageAt and can repeat the same words.
+    // The required eval request body has no client message ID. Use a stable
+    // conversation+text key so an HTTP retry cannot create another TMS action.
     const turnKey = createHash("sha256")
-      .update(
-        [
-          conversation.id,
-          conversation.lastMessageAt?.toISOString() ?? "first-turn",
-          parsed.data.text,
-        ].join(":"),
-      )
+      .update(conversation.id + ":" + parsed.data.text.trim().toLocaleLowerCase())
       .digest("hex");
     const providerMessageId = "eval-" + turnKey;
 
@@ -216,20 +211,28 @@ export async function POST(request: Request, context: RouteContext) {
       .returning();
 
     if (!inbound) {
-      const [lastAssistant] = await db
+      const [existingInbound] = await db
         .select()
         .from(messages)
-        .where(
-          and(
-            eq(messages.conversationId, conversation.id),
-            eq(messages.sender, "assistant"),
-          ),
-        )
-        .orderBy(desc(messages.createdAt))
+        .where(eq(messages.providerMessageId, providerMessageId))
         .limit(1);
+      const [matchingReply] = existingInbound
+        ? await db
+            .select()
+            .from(messages)
+            .where(
+              and(
+                eq(messages.conversationId, conversation.id),
+                eq(messages.sender, "assistant"),
+                gt(messages.createdAt, existingInbound.createdAt),
+              ),
+            )
+            .orderBy(messages.createdAt)
+            .limit(1)
+        : [];
       return NextResponse.json({
-        messages: lastAssistant
-          ? [{ text: decryptText(lastAssistant.bodyCiphertext) }]
+        messages: matchingReply
+          ? [{ text: decryptText(matchingReply.bodyCiphertext) }]
           : [],
       });
     }
@@ -302,7 +305,7 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     if (outcome.action === "landmark") {
-      reply = clarificationMessage(decision.language);
+      reply = landmarkCapturedMessage(decision.language);
       conversationStatus = "open";
     }
 
@@ -374,6 +377,17 @@ export async function POST(request: Request, context: RouteContext) {
                 key,
               ),
           });
+          // Keep the encrypted local delivery address aligned with the TMS.
+          await db
+            .update(shipmentPrivateData)
+            .set({
+              addressLine1Ciphertext: encryptText(outcome.line1),
+              addressLandmarkCiphertext: encryptText(outcome.landmark),
+              addressCityCiphertext: encryptText(outcome.city),
+              addressPincodeCiphertext: encryptText(outcome.pincode),
+              updatedAt: new Date(),
+            })
+            .where(eq(shipmentPrivateData.shipmentId, shipment.id));
         } else if (outcome.action === "switch_to_prepaid") {
           await executeTmsOperation({
             ...base,
