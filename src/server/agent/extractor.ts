@@ -54,31 +54,43 @@ function parseSlot(text: string): Slot | null {
 }
 
 function extractAddress(text: string, existing: ExistingAddress): AgentOutcome | null {
-  const pincode = text.match(/\b[1-9]\d{5}\b/)?.[0];
-  if (!pincode) return null;
+  const pincodeMatch = text.match(/\\b[1-9]\\d{5}\\b/);
+  if (!pincodeMatch || pincodeMatch.index === undefined) return null;
+  const pincode = pincodeMatch[0];
 
-  const landmarkMatch = text.match(
-    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)(?:\s+is)?\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu,
-  ) ?? text.match(/(.+?)\s+(?:ke\s+paas|के\s+पास|அருகில்)(?=,?\s*(?:pin|pincode|पिनकोड)?\s*[1-9]\d{5}|$)/iu);
-  const landmark = landmarkMatch?.[1]?.trim().replace(/[,.]+$/, "") ?? existing.landmark ?? "";
+  const marker =
+    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)(?:\\s+is)?\\s+(.+?)(?=,?\\s*(?:pin\\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\\s*[1-9]\\d{5}|$)/iu;
+  const hinglishLandmark = /,\\s*(.+?)\\s+(?:ke\\s+paas|के\\s+पास|அருகில்)(?=,?\\s*(?:pin|pincode|पिनकोड)?\\s*[1-9]\\d{5}|$)/iu;
+  const landmarkMatch = marker.exec(text) ?? hinglishLandmark.exec(text);
 
-  let line1 = text
-    .replace(/^the\s+address\s+is\s+wrong[.!\s]*/iu, "")
-    .replace(/^address\s+(?:galat|wrong)\s+hai[.!\s]*/iu, "")
-    .replace(/^ghar\s+ka\s+number\s+missing\s+tha[.!\s]*/iu, "")
-    .replace(/^(?:the\s+)?address\s+(?:is|:)|^it\s+is\s+|^it's\s+/iu, "")
-    .replace(/^पता\s*(?:है|:)?\s*/u, "")
-    .replace(/^முகவரி\s*(?:இதுதான்|:)?\s*/u, "")
-    .replace(/\b(?:pincode|pin\s*code|pin)\s*[:#-]?\s*[1-9]\d{5}\b/giu, "")
-    .replace(/\b[1-9]\d{5}\b/g, "")
-    .replace(/(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்|ke\s+paas|के\s+पास)\s+.+$/iu, "")
+  const landmark =
+    landmarkMatch?.[1]?.trim().replace(/[,.]+$/, "") ??
+    existing.landmark ??
+    "";
+
+  // Cut the address at the landmark marker so landmark text is not stored
+  // inside line1. If no marker is present, retain the text before the PIN.
+  let line1 = text.slice(0, landmarkMatch?.index ?? pincodeMatch.index);
+  line1 = line1
+    .replace(/^the\\s+address\\s+is\\s+wrong[.!\\s]*/iu, "")
+    .replace(/^address\\s+(?:galat|wrong)\\s+hai[.!\\s]*/iu, "")
+    .replace(/^ghar\\s+ka\\s+number\\s+missing\\s+tha[.!\\s]*/iu, "")
+    .replace(/^(?:the\\s+)?address\\s+(?:is|:)|^it\\s+is\\s+|^it's\\s+/iu, "")
+    .replace(/^पता\\s*(?:है|:)?\\s*/u, "")
+    .replace(/^முகவரி\\s*(?:இதுதான்|:)?\\s*/u, "")
     .trim()
     .replace(/[,.]+$/, "");
 
   if (!line1) line1 = existing.line1 ?? "";
   if (!line1 || !landmark || !existing.city) return null;
 
-  return { action: "corrected_address", line1, landmark, city: existing.city, pincode };
+  return {
+    action: "corrected_address",
+    line1,
+    landmark,
+    city: existing.city,
+    pincode,
+  };
 }
 
 export function extractOutcome(
