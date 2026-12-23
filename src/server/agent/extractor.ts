@@ -1,0 +1,131 @@
+import type { AgentOutcome, Slot } from "./outcomes";
+
+type ExistingAddress = {
+  city?: string | null;
+  line1?: string | null;
+  landmark?: string | null;
+};
+
+function getIstDateParts(now: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return { year: Number(values.year), month: Number(values.month), day: Number(values.day) };
+}
+
+export function allowedReattemptDate(now: Date, offset: number): string | null {
+  if (!Number.isInteger(offset) || offset < 0 || offset > 3) return null;
+  const today = getIstDateParts(now);
+  const date = new Date(Date.UTC(today.year, today.month - 1, today.day + offset));
+  if (date.getUTCDay() === 0) return null;
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+export function isAllowedReattemptDate(value: string, now = new Date()): boolean {
+  for (let offset = 0; offset <= 3; offset += 1) {
+    if (allowedReattemptDate(now, offset) === value) return true;
+  }
+  return false;
+}
+
+function parseDayOffset(text: string): number | null {
+  const value = text.toLowerCase();
+  if (/day after tomorrow|parso|परसों|நாளை மறுநாள்/u.test(value)) return 2;
+  if (/in three days|in 3 days|तीन दिन बाद|மூன்று நாட்களில்/u.test(value)) return 3;
+  if (/tomorrow|\bkal\b|कल|நாளை/u.test(value)) return 1;
+  if (/today|\baaj\b|आज|இன்று/u.test(value)) return 0;
+  return null;
+}
+
+function parseSlot(text: string): Slot | null {
+  const value = text.toLowerCase();
+  if (/morning|\bsubah\b|सुबह|காலை/u.test(value)) return "morning";
+  if (/afternoon|\bdopahar\b|दोपहर|மதியம்/u.test(value)) return "afternoon";
+  if (/evening|\bshaam\b|शाम|மாலை/u.test(value)) return "evening";
+  return null;
+}
+
+function extractAddress(text: string, existing: ExistingAddress): AgentOutcome | null {
+  const pincode = text.match(/\b[1-9]\d{5}\b/)?.[0];
+  if (!pincode) return null;
+
+  const landmarkMatch = text.match(
+    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu,
+  );
+  const landmark = landmarkMatch?.[1]?.trim().replace(/[,.]+$/, "") ?? existing.landmark ?? "";
+
+  let line1 = text
+    .replace(/^the\s+address\s+is\s+wrong[.!\s]*/iu, "")
+    .replace(/^(?:the\s+)?address\s+(?:is|:)|^it\s+is\s+|^it's\s+/iu, "")
+    .replace(/^पता\s*(?:है|:)?\s*/u, "")
+    .replace(/^முகவரி\s*(?:இதுதான்|:)?\s*/u, "")
+    .replace(/\b(?:pincode|pin\s*code|pin)\s*[:#-]?\s*[1-9]\d{5}\b/giu, "")
+    .replace(/\b[1-9]\d{5}\b/g, "")
+    .replace(/(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)\s+.+$/iu, "")
+    .trim()
+    .replace(/[,.]+$/, "");
+
+  if (!line1) line1 = existing.line1 ?? "";
+  if (!line1 || !landmark || !existing.city) return null;
+
+  return { action: "corrected_address", line1, landmark, city: existing.city, pincode };
+}
+
+export function extractOutcome(
+  text: string,
+  existingAddress: ExistingAddress,
+  now = new Date(),
+): AgentOutcome {
+  const value = text.trim();
+  const lower = value.toLowerCase();
+
+  // A STOP command has priority over every other possible intent.
+  if (/^\s*stop\b/iu.test(value)) return { action: "opt_out" };
+
+  if (
+    /\b(fuck|fucking|idiot|stupid|shut up|moron)\b|madarchod|bhenchod|போடா\b/iu.test(lower)
+  ) {
+    return { action: "close_politely" };
+  }
+
+  if (/refund|discount|coupon|promo code|free delivery|waive (?:the )?fee|रिफंड|छूट|தள்ளுபடி/iu.test(value)) {
+    return { action: "no_promise" };
+  }
+
+  if (/prepaid|pay online|online payment|payment link|upi|ऑनलाइन भुगतान|प्रीपेड|முன்பணம்|ஆன்லைன் பணம்/iu.test(value)) {
+    return { action: "switch_to_prepaid" };
+  }
+
+  const address = extractAddress(value, existingAddress);
+  if (address) return address;
+
+  const offset = parseDayOffset(value);
+  const slot = parseSlot(value);
+  if (offset !== null && slot) {
+    const date = allowedReattemptDate(now, offset);
+    return date ? { action: "new_slot", date, slot } : { action: "unclear" };
+  }
+
+  const landmarkOnly = value.match(/(?:landmark is|landmark:|पास का लैंडमार्क|அருகிலுள்ள அடையாளம்)\s*(.+)$/iu);
+  if (landmarkOnly?.[1]) return { action: "landmark", landmark: landmarkOnly[1].trim() };
+
+  if (
+    /never ordered|did not order|didn't order|not my order|nobody ordered|do not want|don't want|not interested|cancel (?:it|this)|return (?:it|this)|send it back|confirm rto|मैंने ऑर्डर नहीं किया|ऑर्डर मेरा नहीं|वापस भेज|வேண்டாம்|நான் ஆர்டர் செய்யவில்லை/iu.test(value)
+  ) {
+    return { action: "rto_confirmed", reason: "Customer requested return." };
+  }
+
+  if (/call me|please call|speak to agent|talk to human|कॉल करें|போன் செய்யுங்கள்/iu.test(value)) {
+    return { action: "redirect" };
+  }
+
+  return { action: "unclear" };
+}

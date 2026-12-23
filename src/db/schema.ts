@@ -55,6 +55,7 @@ export const outcomeActionEnum = pgEnum("outcome_action", [
   "redirect",
   "no_promise",
   "opt_out",
+  "unclear",
 ]);
 
 export const tmsOperationStatusEnum = pgEnum("tms_operation_status", [
@@ -143,6 +144,7 @@ export const shipmentPrivateData = pgTable("shipment_private_data", {
   preferredLanguage: varchar("preferred_language", { length: 24 }),
   addressLine1Ciphertext: text("address_line1_ciphertext"),
   addressCityCiphertext: text("address_city_ciphertext"),
+  addressLandmarkCiphertext: text("address_landmark_ciphertext"),
   addressPincodeCiphertext: text("address_pincode_ciphertext"),
   encryptionKeyVersion: integer("encryption_key_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -218,6 +220,7 @@ export const messages = pgTable(
       table.conversationId,
       table.createdAt,
     ),
+    uniqueIndex("messages_provider_message_uidx").on(table.providerMessageId),
   ],
 );
 
@@ -387,3 +390,20 @@ export const tmsRateLimitEvents = pgTable(
     ),
   ],
 );
+
+
+/**
+ * TMS keys are encrypted with the application key and looked up by a one-way
+ * tenant reference. Never store or log the original sandbox key in plaintext.
+ */
+export const tenantCredentials = pgTable("tenant_credentials", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantRef: varchar("tenant_ref", { length: 32 }).notNull().unique(),
+  apiKeyCiphertext: text("api_key_ciphertext").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

@@ -15,7 +15,7 @@ const envSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   APP_ENCRYPTION_KEY: z.string().min(32).optional(),
-  LLM_PROVIDER: z.enum(["mock", "openai", "gemini"]).default("mock"),
+  LLM_PROVIDER: z.enum(["mock", "openai"]).default("mock"),
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().optional(),
   QSTASH_TOKEN: z.string().optional(),
@@ -25,11 +25,6 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
-/**
- * Parse environment variables at the application boundary instead of during
- * module import. This keeps static builds and schema-only commands usable
- * without production secrets.
- */
 export function readEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   return envSchema.parse(source);
 }
