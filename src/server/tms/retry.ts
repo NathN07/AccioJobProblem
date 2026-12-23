@@ -32,8 +32,9 @@ export function retryDelayMs(
   error: unknown,
   options: Pick<RetryOptions, "baseDelayMs" | "maxDelayMs" | "random"> = {},
 ): number {
-  const candidate = error instanceof Error ? (error as RetryableFailure) : {};
-  if (candidate.status === 429 && candidate.retryAfterMs !== undefined) {
+  const candidate: RetryableFailure | null =
+    error instanceof Error ? (error as RetryableFailure) : null;
+  if (candidate?.status === 429 && candidate.retryAfterMs !== undefined) {
     return Math.max(0, candidate.retryAfterMs);
   }
 
