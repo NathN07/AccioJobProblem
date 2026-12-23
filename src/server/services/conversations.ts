@@ -37,7 +37,7 @@ export function tenantReference(apiKey: string): string {
 export async function createConversationFromNdr(
   ndr: NdrEvent,
   apiKey: string,
-): Promise<{ conversationId: string; openingText: string }> {
+): Promise<{ conversationId: string; shipmentId: string; openingText: string }> {
   const db = getDb();
   const now = new Date();
   const tenantId = tenantReference(apiKey);
@@ -178,6 +178,7 @@ export async function createConversationFromNdr(
   if (existingAssistantMessage) {
     return {
       conversationId: conversation.id,
+      shipmentId: shipment.id,
       openingText: decryptText(existingAssistantMessage.bodyCiphertext),
     };
   }
@@ -221,7 +222,7 @@ export async function createConversationFromNdr(
     })
     .onConflictDoNothing();
 
-  return { conversationId: conversation.id, openingText };
+  return { conversationId: conversation.id, shipmentId: shipment.id, openingText };
 }
 
 export function decryptPrivateData(row: {
