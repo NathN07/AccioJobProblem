@@ -278,7 +278,7 @@ export async function POST(request: Request, context: RouteContext) {
     });
 
     let outcome: AgentOutcome = decision.outcome;
-    let responseLanguage = responseLanguage;
+    let responseLanguage = decision.language;
     let reply = decision.reply;
     let conversationStatus:
       | "open"
