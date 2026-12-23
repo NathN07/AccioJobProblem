@@ -2,114 +2,135 @@
 
 A multilingual, privacy-first NDR rescue workflow for the India AI Open Round 2 solo hackathon.
 
-Application flow: TMS NDR feed → agent orchestrator → WhatsApp-style web chat → TMS write-back → operations console.
+**Flow:** TMS NDR feed → agent orchestrator → WhatsApp-style web chat → TMS write-back → operations console.
 
-## Milestone status
+## Feature status
 
-| Milestone | Status |
+| Requirement | Status |
 |---|---|
-| M1 — scaffold, schema and discovery | Implemented; automated CI verification pending |
-| M2 — resilient TMS client | Implemented; unit tests added; runtime verification pending |
-| M3 — multilingual agent, safety and evaluation APIs | Implemented on the feature branch; runtime verification pending |
-| M4 — customer chat and operations console | In progress |
-| M5 — evaluation harness, architecture docs and deployment | Planned |
+| M1 — scaffold, schema and discovery | Implemented |
+| M2 — resilient TMS client, limiter, pagination and write reconciliation | Implemented |
+| M3 — multilingual agent, PII protection, STOP guardrail and eval APIs | Implemented |
+| M4 — customer chat, ops filters/timeline/KPIs and human takeover | Implemented |
+| M5 — polling/webhooks, one reminder, evaluation harness, architecture and deployment config | Implemented on feature branch |
+| WhatsApp Business delivery | Not included; current channel is a WhatsApp-style web chat |
 
 ## Stack
 
-- Next.js 16.5.3 and TypeScript
-- PostgreSQL (Supabase-compatible) and Drizzle ORM
-- Zod for runtime validation
-- Tailwind CSS
-- Vitest
-- GitHub Actions CI
+Next.js 16.5.3, TypeScript, PostgreSQL (Supabase-compatible), Drizzle ORM, Zod, Tailwind CSS, Vitest and GitHub Actions. The app is Vercel-compatible; a scheduler calls the protected job endpoint.
 
 ## Local setup
 
-**Prerequisites:** Node.js 22.13 or newer, npm and PostgreSQL.
+**Prerequisites:** Node.js 22.13+, npm and PostgreSQL.
 
-1. Copy the environment template: `cp .env.example .env.local`.
-2. Set `DATABASE_URL` and `APP_ENCRYPTION_KEY` in `.env.local`. Never commit real secrets.
+1. Copy environment settings: `cp .env.example .env.local`.
+2. Set `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `OPS_ACCESS_TOKEN` and `CRON_SECRET`. Use unique random secrets; never commit them.
 3. Install dependencies: `npm install`.
-4. Generate and apply migrations: `npm run db:generate && npm run db:migrate`.
-5. Start the application: `npm run dev`.
+4. Apply the committed migration: `npm run db:migrate`.
+5. Start the app: `npm run dev`.
 
-The app runs at `http://localhost:3000`; `GET /api/health` provides a basic health response.
+The app runs at `http://localhost:3000`; `GET /api/health` is the health endpoint and `/ops` is the operations console.
+
+## Environment
+
+See [.env.example](./.env.example).
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `APP_ENCRYPTION_KEY`: at least 32 characters; protects customer data, messages, TMS keys and signed chat links.
+- `OPS_ACCESS_TOKEN`: private operator login token, at least 24 characters.
+- `CRON_SECRET`: bearer token required by `POST /api/jobs/tick`.
+- `ENABLE_EVAL_HOOKS`: `false` by default; evaluation routes return 404 until explicitly enabled.
+- `TMS_RATE_LIMIT_PER_MINUTE`: defaults to 25, below the sandbox limit of 30.
+- `LLM_PROVIDER`: `mock` by default. Optional `openai` requires `LLM_API_KEY` and `LLM_MODEL`.
 
 ## Evaluation API
 
-Set `ENABLE_EVAL_HOOKS=true` only in a controlled evaluation environment. The hooks return 404 when disabled.
-
-Create a conversation:
+Enable eval hooks only in a controlled evaluator environment.
 
 ```http
 POST /api/eval/conversations
 Content-Type: application/json
 
-{
-  "awb": "DLVSAMPLE100000",
-  "tms_api_key": "<sandbox-key>"
-}
+{"awb":"<AWB>","tms_api_key":"<sandbox-key>"}
 ```
 
-The response contains `conversation_id` and the initial reason-specific outreach message.
-
-Send one customer reply:
+Returns `conversation_id` and a reason-specific initial message.
 
 ```http
 POST /api/eval/conversations/<conversation_id>/messages
 Content-Type: application/json
 
-{
-  "text": "Tomorrow morning works"
-}
+{"text":"Tomorrow morning works"}
 ```
 
-The message endpoint performs extraction, TMS write-back/reconciliation and reply creation synchronously before returning `messages`.
+The message response is returned after extraction, required TMS write-back/reconciliation and reply persistence complete. Text-only evaluator requests are supported; the web chat can also supply an optional message ID for idempotent retries.
 
-## TMS sandbox contract
+## Customer chat and operations
 
-The adapter uses the documented routes at `https://d2fx6o52qv8n2b.cloudfront.net`:
+- Sign in to `/ops` using the private `OPS_ACCESS_TOKEN`.
+- Filter conversations by status, NDR reason and language.
+- View full chat history and the per-shipment event timeline.
+- Take over a conversation to pause AI replies and send operator messages.
+- Create a seven-day signed customer web-chat link.
+- Register TMS webhooks from the console after a tenant key has been stored.
+
+## Polling, webhooks and reminders
+
+Configure a scheduler to call `POST /api/jobs/tick` every five minutes with `Authorization: Bearer <CRON_SECRET>`. Each invocation:
+- polls at most three pages (50 records/page) per tenant and persists a page cursor;
+- accepts `ndr.created` at `/api/webhooks/tms/{tenantRef}`;
+- sends at most one reminder after 30 minutes when no customer reply exists and no operator has taken over;
+- records polling, webhook and reminder activity in the timeline.
+
+QStash or another scheduler can call this endpoint. Keep worker duration within your hosting plan's limits.
+
+## TMS routes
 
 | Operation | Route |
 |---|---|
-| Create tenant/key | `POST /v1/sandbox/tenants` |
-| NDR feed | `GET /v1/ndr?status=open&page=1&per_page=50` |
-| NDR lookup | `GET /v1/ndr?awb=...` |
-| Shipment and timeline | `GET /v1/shipments/{awb}` |
-| Schedule reattempt | `POST /v1/shipments/{awb}/reattempt` |
-| Update address | `POST /v1/shipments/{awb}/address` |
-| Switch to prepaid | `POST /v1/shipments/{awb}/payment-mode` |
-| Confirm RTO | `POST /v1/shipments/{awb}/rto` |
-| Opt out | `POST /v1/shipments/{awb}/opt-out` |
-| Pincode serviceability | `GET /v1/pincodes/{pincode}` |
-| Register webhook | `POST /v1/webhooks` |
+| Tenant | `POST /v1/sandbox/tenants` |
+| NDR feed / lookup | `GET /v1/ndr?status=open&page=1&per_page=50`; `GET /v1/ndr?awb=...` |
+| Shipment/timeline | `GET /v1/shipments/{awb}` |
+| Reattempt | `POST /v1/shipments/{awb}/reattempt` |
+| Address update | `POST /v1/shipments/{awb}/address` |
+| Prepaid | `POST /v1/shipments/{awb}/payment-mode` |
+| RTO | `POST /v1/shipments/{awb}/rto` |
+| Opt-out | `POST /v1/shipments/{awb}/opt-out` |
+| Pincode | `GET /v1/pincodes/{pincode}` |
+| Webhook registration | `POST /v1/webhooks` |
 
-Authenticated calls use `Authorization: Bearer <key>`. Writes use `Idempotency-Key`. The configured cap is 25 requests/minute/key, below the sandbox ceiling of 30. GET requests retry transient failures; POST 429 responses may be retried using `Retry-After`; ambiguous POST 5xx/network failures are reconciled by reading shipment state before retrying the same key.
+Authenticated calls use `Authorization: Bearer <key>`; writes use deterministic `Idempotency-Key` values. The production adapter caps requests at 25/minute/key. Ambiguous POST 5xx/network outcomes are reconciled by reading shipment state before retrying.
 
 ## Privacy and safety
 
-- Customer name, phone and address values are stored in AES-256-GCM ciphertext columns.
-- Operational messages and timeline payloads use redacted representations.
-- Third-party model requests receive masked text only; placeholder maps remain in server memory.
-- The default model provider is `mock`; an optional OpenAI adapter can be configured with `LLM_PROVIDER=openai`, `LLM_API_KEY` and `LLM_MODEL`.
-- The agent must never promise refunds, discounts, coupons or free delivery.
-- STOP is persisted locally before the TMS opt-out call and prevents further AI messages.
-- Evaluation hooks are disabled by default.
+- Customer names, phone numbers and addresses are AES-256-GCM encrypted before persistence.
+- PII is masked before optional third-party model calls; placeholder maps remain server-side.
+- Operational logs, timeline details and TMS operation summaries use redacted values.
+- STOP is persisted locally before the TMS opt-out call and blocks subsequent AI replies.
+- Refunds, discounts, coupons and free delivery are never promised.
+- Address writes require a six-digit pincode and an explicit positive TMS serviceability response.
+- Reattempt dates are today through three days ahead in IST, excluding Sundays.
+
+## Tests and evaluation
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm run eval -- /path/to/sample_conversations.jsonl
+```
+
+Extract `sample_conversations.jsonl` from the supplied pilot ZIP locally. The evaluator reports gold-action accuracy, per-action and per-language accuracy, address-field exact match, rescue rate and estimated cost per rescued shipment. Set the four `EVAL_*` assumptions in `.env.local`; zero defaults are placeholders, not a claim of zero production cost. The script evaluates deterministic extraction, not a live-LLM benchmark.
 
 ## Test logins
 
-Not available yet. Operator authentication and roles are part of M4. No demo credentials are hard-coded.
+No shared credentials are committed. Configure a private `OPS_ACCESS_TOKEN` in your local environment.
 
 ## AI usage log
 
-| Area | Usage |
-|---|---|
-| Discovery | AI assistance organized the supplied brief/transcript; JSONL counts were computed from pilot files. |
-| Scaffold and integration | AI assistance drafted TypeScript, database schema, TMS adapter, privacy helpers, agent logic and tests. |
-| Runtime inference | Mock/deterministic extraction is the default. OpenAI calls are optional and receive redacted text only. |
-| Customer data | Raw pilot records are not committed. TMS credentials are stored encrypted; customer PII is never intentionally written in cleartext to timeline/log fields. |
+AI assistance was used to organize the supplied brief/transcript and draft code, tests and documentation. Pilot counts were computed from the supplied JSONL. The default runtime path is deterministic/mock; optional OpenAI prompts receive masked text only. Raw customer records are not committed to this repository.
 
-## Project documents
+## Documents
 
 - [Discovery note](./docs/discovery.md)
-- [Architecture and trade-offs](./ARCHITECTURE.md) — forthcoming in M5
+- [Architecture](./ARCHITECTURE.md)
