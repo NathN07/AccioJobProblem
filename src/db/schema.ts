@@ -407,3 +407,23 @@ export const tenantCredentials = pgTable("tenant_credentials", {
     .notNull()
     .defaultNow(),
 });
+
+
+/**
+ * Per-tenant cursor for bounded NDR polling. Each scheduled tick reads a few
+ * pages and persists the next page so a large feed cannot time out one worker.
+ */
+export const tmsPollCursors = pgTable("tms_poll_cursors", {
+  tenantRef: varchar("tenant_ref", { length: 32 })
+    .primaryKey()
+    .references(() => tenantCredentials.tenantRef, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 }).notNull().default("open"),
+  nextPage: integer("next_page").notNull().default(1),
+  lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
