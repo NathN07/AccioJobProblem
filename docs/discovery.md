@@ -1,54 +1,54 @@
 # Dellivery NDR Rescue — discovery note
 
-**Source:** Dellivery pilot pack v1.1 (client brief, kick-off transcript, 2,000 seeded NDR events, 300 labelled conversations).  
-**Purpose:** Define the pilot problem, users, measurable outcomes, scope and delivery risks.
+**Source:** Dellivery pilot pack v1.1: client brief, kick-off transcript, 2,000 seeded NDR events and 300 labelled conversations.
 
 ## Problem and current workflow
 
-Dellivery reports that about **18% of cash-on-delivery shipments fail on the first attempt** and create a non-delivery report (NDR). The 40-person NDR desk in Gurugram currently works from a spreadsheet and calls customers manually. The desk reaches about **35%** of customers, often only after a shipment has already been marked for return. Each return-to-origin (RTO) costs the brand approximately **₹150–₹200** in two-way freight.
+About **18% of cash-on-delivery shipments fail on the first attempt** and create a non-delivery report (NDR). Dellivery's 40-person NDR desk in Gurugram currently calls customers from a spreadsheet and reaches about **35%** of them, often after the courier has marked a shipment for return. Each return-to-origin (RTO) costs the brand approximately **₹150–₹200** in two-way freight.
 
-The pilot should contact every NDR customer within 30 minutes of the failed attempt, in the customer's language, resolve issues that can be fixed, write the agreed outcome into the TMS, and give operations a complete view with the ability to take over.
+The pilot aims to contact every NDR customer within 30 minutes, in the customer's language; resolve fixable issues; write the outcome into the TMS; and let the operations desk see or take over conversations.
 
-## Users and jobs to be done
+## Users
 
 | User | Need |
 |---|---|
-| Recipient / customer | Understand why delivery failed and choose a practical next step in a familiar language. |
-| NDR desk operator | See every shipment and conversation, intervene when needed, and avoid repeated calls or messages. |
-| Operations lead | Monitor rescue performance, resolution time, RTO reduction and cost per rescued shipment. |
-| TMS / integration team | Receive accurate, non-duplicated actions that the courier app can use on the next run. |
-| Brand stakeholder | Protect customer trust; do not make unauthorized refund, discount or free-delivery promises. |
+| Recipient / customer | Understand the failed delivery and choose a practical next step in a familiar language. |
+| NDR desk operator | Monitor cases, intervene when needed and avoid repeated calls/messages. |
+| Operations lead | Track rescue, RTO reduction, resolution time and cost. |
+| TMS team | Receive accurate, non-duplicated actions for the courier's next run. |
+| Brand stakeholder | Protect trust; do not make unauthorized commercial promises. |
 
-## Pilot baseline and success measures
+## Success measures
 
-| Measure | Baseline / target from client | Definition for the pilot |
+| Measure | Client baseline / target | Pilot definition |
 |---|---:|---|
-| First-attempt NDR rate | About 18% | Context metric; not a pilot outcome on its own. |
-| Manual contact reach | About 35% | Current desk reach before automation. |
-| Pilot-brand RTO rate | 31% baseline; below 24% in 4 weeks | RTO shipments divided by eligible pilot shipments, with cohort and date window reported. |
-| Re-attempt success | Above 70% | Successful deliveries divided by re-attempts scheduled by the rescue workflow. |
-| Median time to resolve | Under 2 hours | Median from NDR event receipt to a terminal customer/TMS outcome. |
-| First outreach latency | Within 30 minutes | Time from failed attempt timestamp to first outreach. |
-| Cost per rescued shipment | Finance discussion threshold: ₹10 | Incremental workflow cost divided by rescued shipments; report model, messaging and infrastructure components separately. |
+| First-attempt NDR rate | About 18% | Context metric. |
+| Manual contact reach | About 35% | Current desk reach. |
+| Pilot-brand RTO rate | 31% to below 24% in 4 weeks | RTO shipments / eligible pilot shipments, with cohort and dates reported. |
+| Re-attempt success | Above 70% | Successful deliveries / scheduled re-attempts. |
+| Median time to resolve | Under 2 hours | NDR receipt to terminal customer/TMS outcome. |
+| First outreach latency | Within 30 minutes | Failed attempt timestamp to first outreach. |
+| Cost per rescued shipment | ₹10 finance discussion threshold | Incremental workflow cost / rescued shipments; report model, messaging and infrastructure separately. |
 
-The supplied evaluation set contains **300 conversations**: 94 English, 69 Hindi, 88 Hinglish and 49 Tamil. Its gold labels are reattempt (97), address_update (55), prepaid (31), rto (26), no_reply (21), close_politely (20), redirect (18), no_promise (17) and opt_out (15). These labels must remain visible in evaluation even when the product maps them to a smaller set of canonical workflow outcomes.
+The 300-conversation evaluation set covers **English 94, Hindi 69, Hinglish 88 and Tamil 49**. Gold labels are reattempt (97), address_update (55), prepaid (31), rto (26), no_reply (21), close_politely (20), redirect (18), no_promise (17) and opt_out (15). Preserve all nine labels in evaluation.
 
-The supplied 2,000-event NDR dataset contains five reason codes: CUSTOMER_NOT_REACHABLE (757), ADDRESS_ISSUE (462), FUTURE_DELIVERY_REQUESTED (270), CUSTOMER_REFUSED (266) and COD_NOT_READY (245).
+The 2,000 seeded NDR events use five reason codes: CUSTOMER_NOT_REACHABLE (757), ADDRESS_ISSUE (462), FUTURE_DELIVERY_REQUESTED (270), CUSTOMER_REFUSED (266) and COD_NOT_READY (245).
 
 ## Scope
 
-**In scope:** ingest NDRs through polling and webhooks; initiate a contextual chat; support English, Hindi, Hinglish and Tamil; extract a new delivery slot, corrected address, landmark, prepaid request or RTO confirmation; validate six-digit pincodes and check serviceability; confirm captured outcomes; send at most one reminder; support STOP opt-out; write outcomes to the TMS; maintain a per-shipment event timeline; provide shipment filters, KPIs and human takeover.
+**In scope:** polling and webhooks; reason-specific chat; English, Hindi, Hinglish and Tamil; delivery-slot, address, landmark, prepaid and RTO outcomes; six-digit pincode validation and serviceability; customer confirmation; one reminder maximum; STOP opt-out; TMS write-back; shipment timeline; shipment filters, KPIs and human takeover.
 
-**Out of scope for this pilot:** autonomous refunds, discounts or free-delivery offers; repeated reminder campaigns; changing shipment/product/payment terms beyond the TMS-approved actions; replacing the courier dispatch system; and a claim of live WhatsApp delivery unless an approved WhatsApp provider and credentials are supplied. The initial customer experience is a WhatsApp-style web chat.
+**Out of scope:** autonomous refunds, discounts or free-delivery offers; repeated reminders; changes beyond TMS-approved actions; replacing courier dispatch; and claiming live WhatsApp delivery without an approved provider. Initial customer messaging is a WhatsApp-style web chat.
 
-## Operating constraints and risks
+## Risks and operating constraints
 
-- **TMS reliability:** the NDR feed is paginated at 50 records per page; webhook events can be dropped, so polling is also required. The sandbox limit is 30 requests/minute/key and it can return intermittent 500s. Keep a shared per-key limiter below the ceiling, use bounded backoff with jitter, and reconcile writes after ambiguous timeouts.
-- **Duplicate delivery actions:** TMS supports Idempotency-Key deduplication. Persist an operation key before sending and reconcile shipment state before retrying an uncertain write.
-- **Address quality:** wrong/incomplete addresses need house details, landmark and pincode. The transcript identifies a pincode serviceability endpoint; exact request/response schemas must be verified against the sandbox docs before implementation.
-- **Customer safety and consent:** a case-insensitive STOP command must invoke the TMS opt-out flow and suppress all future outreach. Send one reminder at most, then hand the case to operations.
-- **Privacy:** names, phone numbers, emails and full addresses must not enter third-party AI prompts or routine logs. Encrypt sensitive values at rest and keep redacted operational/event payloads.
-- **Brand trust:** never promise refunds, discounts or free delivery. End abusive or firm-refusal conversations politely and route ambiguous cases to a human.
-- **Scheduling:** re-attempt slots are limited to today through three days ahead, excluding Sundays; supported slots are morning, afternoon and evening.
+- **TMS reliability:** the NDR feed is paginated at 50 records/page; webhooks may drop events, so polling remains necessary. The limit is 30 requests/minute/key; 429s include Retry-After; intermittent 500s occur. Use a shared per-key limiter below the ceiling, bounded backoff and complete pagination.
+- **Duplicate delivery actions:** writes accept Idempotency-Key. Persist each intended action before sending. After a POST timeout or 5xx, read the shipment and timeline before retrying the same key.
+- **Address quality:** capture house details, landmark and pincode; check serviceability with GET /v1/pincodes/{pincode} before address write-back.
+- **Consent and safety:** STOP must call POST /v1/shipments/{awb}/opt-out and block further outreach. Send one reminder maximum, then hand the case to operations. End abusive or firm-refusal conversations politely.
+- **Privacy and brand trust:** names, phone numbers, emails and full addresses must not enter third-party AI prompts or routine logs; encrypt sensitive values at rest. Never promise refunds, discounts or free delivery.
+- **Scheduling:** reattempt dates are today through three days ahead in IST, excluding Sundays; supported slots are morning, afternoon and evening.
 
-**Open integration item:** the pack identifies tenant creation at POST /v1/sandbox/tenants and the sandbox base URL, but the detailed sandbox route schemas were not retrievable during M1. M2 must verify the exact NDR, write-back, pincode, opt-out and reconciliation contracts from the sandbox documentation before live calls are implemented.
+## Verified TMS contract
+
+The sandbox docs specify Bearer-key authentication, tenant creation at POST /v1/sandbox/tenants, NDR lookup/feed routes, shipment/timeline reads, reattempt/address/payment-mode/RTO/opt-out writes, pincode serviceability, webhook registration and a sandbox NDR creation route. Writes accept an Idempotency-Key. Exact write response and shipment-timeline JSON shapes should be confirmed with a tenant key during integration testing before enabling live automation.

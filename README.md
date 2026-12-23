@@ -2,87 +2,85 @@
 
 A multilingual, privacy-first NDR rescue workflow for the India AI Open Round 2 solo hackathon.
 
-The application is built around this flow:
+Application flow: TMS NDR feed → agent orchestrator → WhatsApp-style web chat → TMS write-back → operations console.
 
-TMS NDR feed → agent orchestrator → WhatsApp-style web chat → TMS write-back → operations console
-
-## Current status
+## Milestone status
 
 | Milestone | Status |
 |---|---|
-| M1 — scaffold, database schema and discovery | Complete on feat/dellivery-ndr-rescue |
-| M2 — resilient TMS client and tests | Planned |
-| M3 — multilingual agent, safety and evaluation APIs | Planned |
+| M1 — scaffold, schema and discovery | Implemented; automated checks pending |
+| M2 — resilient TMS client | Implemented on this branch; automated verification pending |
+| M3 — multilingual agent, safety and evaluation APIs | Next |
 | M4 — customer chat and operations console | Planned |
-| M5 — evaluation harness, complete docs and deployment | Planned |
+| M5 — evaluation harness, architecture docs and deployment | Planned |
 
 ## Stack
 
-- Next.js 16.5.2 and TypeScript
+- Next.js 16.5.3 and TypeScript
 - PostgreSQL (Supabase-compatible) and Drizzle ORM
-- Zod for runtime environment validation
-- Tailwind CSS for the application shell
-- Vitest for unit tests
+- Zod for runtime validation
+- Tailwind CSS
+- Vitest
+- GitHub Actions for CI
 
 ## Local setup
 
-**Prerequisites:** Node.js 22.13 or newer, npm, and a PostgreSQL database.
+**Prerequisites:** Node.js 22.13 or newer, npm and PostgreSQL.
 
-1. Copy the example environment file:
+1. Copy the environment template: cp .env.example .env.local.
+2. Set DATABASE_URL in .env.local. Never commit real secrets.
+3. Install dependencies: npm install.
+4. Generate and apply the initial migration: npm run db:generate && npm run db:migrate.
+5. Start the app: npm run dev.
 
-   ```bash
-   cp .env.example .env.local
-   ```
+The app runs at http://localhost:3000; GET /api/health provides a basic health response.
 
-2. Set DATABASE_URL in .env.local. Keep all real secrets local; never commit them.
+## Environment
 
-3. Install dependencies:
+See .env.example. Evaluation hooks are disabled by default. The TMS client receives the sandbox key at request time; keys are not written to logs or persisted as plaintext.
 
-   ```bash
-   npm install
-   ```
+## TMS sandbox contract
 
-4. Generate and apply the initial database migration:
+The adapter uses these documented routes at https://d2fx6o52qv8n2b.cloudfront.net:
 
-   ```bash
-   npm run db:generate
-   npm run db:migrate
-   ```
+| Operation | Route |
+|---|---|
+| Create tenant/key | POST /v1/sandbox/tenants |
+| NDR feed | GET /v1/ndr?status=open&page=1&per_page=50 |
+| NDR lookup | GET /v1/ndr?awb=... |
+| Shipment and timeline | GET /v1/shipments/{awb} |
+| Schedule reattempt | POST /v1/shipments/{awb}/reattempt |
+| Update address | POST /v1/shipments/{awb}/address |
+| Switch to prepaid | POST /v1/shipments/{awb}/payment-mode |
+| Confirm RTO | POST /v1/shipments/{awb}/rto |
+| Opt out | POST /v1/shipments/{awb}/opt-out |
+| Pincode serviceability | GET /v1/pincodes/{pincode} |
+| Register webhook | POST /v1/webhooks |
 
-5. Start the development server:
+Authenticated calls use Authorization: Bearer <key>. TMS writes use Idempotency-Key. The configured cap is 25 requests/minute/key, below the sandbox ceiling of 30. POST 429s may be retried with Retry-After; ambiguous POST 5xx/network failures are surfaced so the caller can read shipment state before retrying with the same key.
 
-   ```bash
-   npm run dev
-   ```
-
-The app is served at http://localhost:3000; GET /api/health provides a basic health response.
-
-## Environment variables
-
-See .env.example. Eval hooks are disabled by default. TMS credentials are supplied per evaluation request and must not be written to logs or persisted as plaintext.
-
-## Privacy and safety notes
+## Privacy and safety
 
 - Customer identifiers and address fields have dedicated ciphertext columns.
-- Operational timelines and log/display fields are named Redacted and must contain no raw phone numbers, names, email addresses or full addresses.
-- The application must encrypt sensitive data before database insertion. The schema does not itself perform encryption.
+- Application code must encrypt sensitive values before insertion; the schema does not encrypt by itself.
+- Routine logs and timeline payloads must contain only redacted values.
 - The agent must never promise refunds, discounts or free delivery.
-- STOP must immediately opt the customer out and prevent further messages.
+- STOP must invoke the TMS opt-out operation and block future outreach.
 
 ## Test logins
 
-Not available in M1. Authentication and operator roles are scheduled for a later milestone. No demo credentials are hard-coded.
+Not available yet. Authentication and operator roles are part of M4. No demo credentials are hard-coded.
 
 ## AI usage log
 
-| Area | M1 usage |
+| Area | Usage |
 |---|---|
-| Discovery synthesis | AI assistance used to organize the supplied brief and transcript into a bounded discovery note; dataset counts were computed from the supplied JSONL files. |
-| Code scaffold | AI assistance used to draft the initial TypeScript, Drizzle schema, tests and configuration; code review and runtime validation remain part of the milestone checklist. |
-| Runtime inference | No customer-facing LLM calls are implemented in M1. The configured provider default is mock. |
-| Customer data | Raw pilot records are not copied into this repository. Future model prompts must receive redacted data only. |
+| Discovery | AI assistance organized the supplied client brief/transcript; JSONL record counts and label distributions were computed from the supplied pilot files. |
+| Scaffold and TMS client | AI assistance drafted the initial TypeScript, schema, API adapter and tests. |
+| Runtime inference | No live customer-facing LLM calls are implemented yet. The configured provider remains mock. |
+| Customer data | Raw pilot records are not committed to the repository. Future model prompts must receive redacted data only. |
 
 ## Project documents
 
 - Discovery note: docs/discovery.md
-- Architecture and trade-offs: ARCHITECTURE.md — delivered in M5
+- ARCHITECTURE.md — planned for M5

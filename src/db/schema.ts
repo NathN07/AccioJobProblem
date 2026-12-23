@@ -365,3 +365,25 @@ export const scheduledJobs = pgTable(
     index("scheduled_jobs_status_run_idx").on(table.status, table.runAt),
   ],
 );
+
+
+/**
+ * Shared per-credential request timestamps for a cross-instance sliding window.
+ * credential_hash is SHA-256 of the TMS key; the secret itself is never stored.
+ */
+export const tmsRateLimitEvents = pgTable(
+  "tms_rate_limit_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    credentialHash: varchar("credential_hash", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("tms_rate_limit_credential_time_idx").on(
+      table.credentialHash,
+      table.createdAt,
+    ),
+  ],
+);
