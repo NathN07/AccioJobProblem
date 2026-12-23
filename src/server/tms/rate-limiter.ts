@@ -80,7 +80,7 @@ export class PostgresSlidingWindowRateLimiter implements RateLimiter {
 
     while (true) {
       const waitMs = await db.transaction(async (tx) => {
-        await tx.execute(sql\`select pg_advisory_xact_lock(hashtext(\${credentialHash}))\`);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${credentialHash}))`);
 
         const now = this.clock.now();
         const windowStart = new Date(now - this.windowMs);
