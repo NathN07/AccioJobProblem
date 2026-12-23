@@ -1,0 +1,27 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build/
+/dist
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Tooling
+*.log
+.DS_Store
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Editor
+.vscode/
+.idea/
