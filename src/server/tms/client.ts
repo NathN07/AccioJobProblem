@@ -5,7 +5,7 @@ import {
   type RateLimiter,
   PostgresSlidingWindowRateLimiter,
 } from "./rate-limiter";
-import { collectPages } from "./pagination";
+import { collectPages, parseTmsPage } from "./pagination";
 import { withExponentialBackoff, type RetryOptions } from "./retry";
 import { ndrEventSchema, type NdrEvent, type TmsShipment } from "./types";
 
@@ -177,6 +177,24 @@ export class TmsClient {
       },
       (item) => ndrEventSchema.parse(item),
     );
+  }
+
+  async listNdrsPage(
+    status: "open" | "closed",
+    page: number,
+  ): Promise<{ items: NdrEvent[]; nextPage: number | null }> {
+    if (!Number.isInteger(page) || page < 1) {
+      throw new Error("NDR page must be a positive integer.");
+    }
+    const query = new URLSearchParams({
+      status,
+      page: String(page),
+      per_page: "50",
+    });
+    const payload = await this.request<unknown>(
+      "/v1/ndr?" + query.toString(),
+    );
+    return parseTmsPage(payload, (item) => ndrEventSchema.parse(item));
   }
 
   async getShipment(awb: string): Promise<TmsShipment> {
