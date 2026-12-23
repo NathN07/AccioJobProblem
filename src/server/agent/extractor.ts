@@ -58,18 +58,20 @@ function extractAddress(text: string, existing: ExistingAddress): AgentOutcome |
   if (!pincode) return null;
 
   const landmarkMatch = text.match(
-    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu,
-  );
+    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)(?:\s+is)?\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu,
+  ) ?? text.match(/(.+?)\s+(?:ke\s+paas|के\s+पास|அருகில்)(?=,?\s*(?:pin|pincode|पिनकोड)?\s*[1-9]\d{5}|$)/iu);
   const landmark = landmarkMatch?.[1]?.trim().replace(/[,.]+$/, "") ?? existing.landmark ?? "";
 
   let line1 = text
     .replace(/^the\s+address\s+is\s+wrong[.!\s]*/iu, "")
+    .replace(/^address\s+(?:galat|wrong)\s+hai[.!\s]*/iu, "")
+    .replace(/^ghar\s+ka\s+number\s+missing\s+tha[.!\s]*/iu, "")
     .replace(/^(?:the\s+)?address\s+(?:is|:)|^it\s+is\s+|^it's\s+/iu, "")
     .replace(/^पता\s*(?:है|:)?\s*/u, "")
     .replace(/^முகவரி\s*(?:இதுதான்|:)?\s*/u, "")
     .replace(/\b(?:pincode|pin\s*code|pin)\s*[:#-]?\s*[1-9]\d{5}\b/giu, "")
     .replace(/\b[1-9]\d{5}\b/g, "")
-    .replace(/(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)\s+.+$/iu, "")
+    .replace(/(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்|ke\s+paas|के\s+पास)\s+.+$/iu, "")
     .trim()
     .replace(/[,.]+$/, "");
 
@@ -91,7 +93,7 @@ export function extractOutcome(
   if (/^\s*stop\b/iu.test(value)) return { action: "opt_out" };
 
   if (
-    /\b(fuck|fucking|idiot|stupid|shut up|moron)\b|madarchod|bhenchod|போடா\b/iu.test(lower)
+    /\b(fuck|fucking|idiot|stupid|shut up|moron|useless|idiots)\b|madarchod|bhenchod|pagal ho kya|போடா|பயனற்றவர்கள்|தொல்லை செய்யாதீர்கள்/iu.test(lower)
   ) {
     return { action: "close_politely" };
   }
@@ -100,7 +102,7 @@ export function extractOutcome(
     return { action: "no_promise" };
   }
 
-  if (/prepaid|pay online|online payment|payment link|upi|ऑनलाइन भुगतान|प्रीपेड|முன்பணம்|ஆன்லைன் பணம்/iu.test(value)) {
+  if (/prepaid|pay online|online payment|payment link|upi|ऑनলাইন भुगतान|प्रीपेड|முன்பணம்|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்/iu.test(value)) {
     return { action: "switch_to_prepaid" };
   }
 
@@ -118,12 +120,18 @@ export function extractOutcome(
   if (landmarkOnly?.[1]) return { action: "landmark", landmark: landmarkOnly[1].trim() };
 
   if (
-    /never ordered|did not order|didn't order|not my order|nobody ordered|do not want|don't want|not interested|cancel (?:it|this)|return (?:it|this)|send it back|confirm rto|मैंने ऑर्डर नहीं किया|ऑर्डर मेरा नहीं|वापस भेज|வேண்டாம்|நான் ஆர்டர் செய்யவில்லை/iu.test(value)
+    /never ordered|did not order|didn't order|not my order|nobody ordered|do not want|don't want|not interested|cancel (?:it|this)|return (?:it|this)|send it back|confirm rto|मैंने ऑर्डर नहीं किया|ऑर्डर मेरा नहीं|वापस भेज|वापस ले जाइए|अब नहीं चाहिए|வேண்டாம்|நான் ஆர்டர் செய்யவில்லை/iu.test(value)
   ) {
     return { action: "rto_confirmed", reason: "Customer requested return." };
   }
 
   if (/call me|please call|speak to agent|talk to human|कॉल करें|போன் செய்யுங்கள்/iu.test(value)) {
+    return { action: "redirect" };
+  }
+
+  if (
+    /cricket|score|match|recommend|phone|movie|weather|joke|भारत का मैच|क्रिकेट|போட்டி|கிரிக்கெட்|பரிந்துரை|மொபைல்/iu.test(value)
+  ) {
     return { action: "redirect" };
   }
 
