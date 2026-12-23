@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import {
   agentOutcomes,
+  brands,
   conversations,
   messages,
   shipmentPrivateData,
@@ -166,6 +167,15 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     }
 
+    const [brandRow] = shipment.brandId
+      ? await db
+          .select({ config: brands.config })
+          .from(brands)
+          .where(eq(brands.id, shipment.brandId))
+          .limit(1)
+      : [];
+    const brandConfig = brandRow?.config ?? {};
+
     const [privateRow] = await db
       .select()
       .from(shipmentPrivateData)
@@ -268,6 +278,7 @@ export async function POST(request: Request, context: RouteContext) {
     });
 
     let outcome: AgentOutcome = decision.outcome;
+    let responseLanguage = responseLanguage;
     let reply = decision.reply;
     let conversationStatus:
       | "open"
@@ -279,19 +290,51 @@ export async function POST(request: Request, context: RouteContext) {
       outcome.action === "rto_confirmed" ? "resolved" : "awaiting_customer";
     let needsHuman = false;
 
+    const supportedLanguages = brandConfig.supportedLanguages ?? [];
+    if (
+      supportedLanguages.length > 0 &&
+      !supportedLanguages.includes(responseLanguage)
+    ) {
+      responseLanguage = "en";
+      outcome = { action: "redirect" };
+      reply = clarificationMessage(responseLanguage);
+      conversationStatus = "handed_off";
+      needsHuman = true;
+    }
+
+    const actionPolicyKey: Record<string, string> = {
+      new_slot: "reattempt",
+      corrected_address: "address_update",
+      switch_to_prepaid: "prepaid",
+      rto_confirmed: "rto",
+      opt_out: "opt_out",
+    };
+    const allowedActions = brandConfig.allowedActions ?? [];
+    const policyAction = actionPolicyKey[outcome.action];
+    if (
+      policyAction &&
+      allowedActions.length > 0 &&
+      !allowedActions.includes(policyAction)
+    ) {
+      outcome = { action: "redirect" };
+      reply = clarificationMessage(responseLanguage);
+      conversationStatus = "handed_off";
+      needsHuman = true;
+    }
+
     if (
       outcome.action === "new_slot" &&
       !isAllowedReattemptDate(outcome.date)
     ) {
       outcome = { action: "unclear" };
-      reply = clarificationMessage(decision.language);
+      reply = clarificationMessage(responseLanguage);
       conversationStatus = "open";
     }
 
     if (outcome.action === "corrected_address") {
       if (!/^[1-9]\d{5}$/.test(outcome.pincode)) {
         outcome = { action: "unclear" };
-        reply = pincodeUnavailableMessage(decision.language);
+        reply = pincodeUnavailableMessage(responseLanguage);
         conversationStatus = "handed_off";
         needsHuman = true;
       } else {
@@ -299,13 +342,13 @@ export async function POST(request: Request, context: RouteContext) {
           const serviceability = await client.getPincodeServiceability(outcome.pincode);
           if (serviceabilityFlag(serviceability) !== true) {
             outcome = { action: "unclear" };
-            reply = pincodeUnavailableMessage(decision.language);
+            reply = pincodeUnavailableMessage(responseLanguage);
             conversationStatus = "handed_off";
             needsHuman = true;
           }
         } catch {
           outcome = { action: "unclear" };
-          reply = pincodeUnavailableMessage(decision.language);
+          reply = pincodeUnavailableMessage(responseLanguage);
           conversationStatus = "handed_off";
           needsHuman = true;
         }
@@ -313,12 +356,12 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     if (outcome.action === "landmark") {
-      reply = landmarkCapturedMessage(decision.language);
+      reply = landmarkCapturedMessage(responseLanguage);
       conversationStatus = "open";
     }
 
     if (outcome.action === "redirect") {
-      reply = clarificationMessage(decision.language);
+      reply = clarificationMessage(responseLanguage);
       conversationStatus = "handed_off";
       needsHuman = true;
     }
@@ -332,12 +375,12 @@ export async function POST(request: Request, context: RouteContext) {
         .set({
           status: "opted_out",
           optedOutAt: new Date(),
-          language: decision.language,
+          language: responseLanguage,
           lastMessageAt: new Date(),
           updatedAt: new Date(),
         })
         .where(eq(conversations.id, conversation.id));
-      reply = stopConfirmation(decision.language);
+      reply = stopConfirmation(responseLanguage);
     }
 
     let writeSucceeded = true;
@@ -418,7 +461,7 @@ export async function POST(request: Request, context: RouteContext) {
       } catch {
         writeSucceeded = false;
         if (outcome.action !== "opt_out") {
-          reply = writebackFailureMessage(decision.language);
+          reply = writebackFailureMessage(responseLanguage);
           conversationStatus = "handed_off";
           needsHuman = true;
         }
@@ -433,17 +476,17 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     if (outcome.action === "close_politely") {
-      reply = politeClose(decision.language);
+      reply = politeClose(responseLanguage);
       conversationStatus = "closed";
     } else if (outcome.action === "no_promise") {
-      reply = noPromiseMessage(decision.language);
+      reply = noPromiseMessage(responseLanguage);
       conversationStatus = "awaiting_customer";
     } else if (outcome.action === "unclear") {
-      reply = reply || clarificationMessage(decision.language);
+      reply = reply || clarificationMessage(responseLanguage);
     } else if (isWritableOutcome(outcome) && writeSucceeded) {
       reply = outcome.action === "opt_out"
-        ? stopConfirmation(decision.language)
-        : confirmationMessage(outcome, decision.language);
+        ? stopConfirmation(responseLanguage)
+        : confirmationMessage(outcome, responseLanguage);
       if (outcome.action !== "opt_out") conversationStatus = "resolved";
     }
 
@@ -469,7 +512,7 @@ export async function POST(request: Request, context: RouteContext) {
       bodyRedacted: redactForLogs(reply),
       metadataRedacted: {
         outcome: outcome.action,
-        language: decision.language,
+        language: responseLanguage,
         writeSucceeded,
       },
     });
@@ -481,7 +524,7 @@ export async function POST(request: Request, context: RouteContext) {
       actor: "agent",
       detailsRedacted: {
         action: outcome.action,
-        language: decision.language,
+        language: responseLanguage,
       },
     });
     await db.insert(timelineEvents).values({
@@ -490,7 +533,7 @@ export async function POST(request: Request, context: RouteContext) {
       eventType: "AGENT_REPLY_SENT",
       actor: "agent",
       detailsRedacted: {
-        language: decision.language,
+        language: responseLanguage,
         outcome: outcome.action,
       },
     });
@@ -501,7 +544,7 @@ export async function POST(request: Request, context: RouteContext) {
         status: conversationStatus,
         humanTakeoverActive: needsHuman,
         humanTakeoverBy: needsHuman ? "customer_request_or_system" : null,
-        language: decision.language,
+        language: responseLanguage,
         lastMessageAt: now,
         resolvedAt:
           conversationStatus === "resolved" || conversationStatus === "closed"
