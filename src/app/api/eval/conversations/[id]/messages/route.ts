@@ -31,6 +31,7 @@ import type { AgentOutcome } from "@/server/agent/outcomes";
 import { createProductionTmsClient } from "@/server/tms/client";
 import { executeTmsOperation } from "@/server/tms/operations";
 import { decryptPrivateData } from "@/server/services/conversations";
+import { verifyInternalCallSignature } from "@/server/security/chat-token";
 
 const requestSchema = z.object({
   text: z.string().trim().min(1).max(4_000),
@@ -96,11 +97,15 @@ function safeOutcomePayload(outcome: AgentOutcome): Record<string, unknown> {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  if (!readEnv().ENABLE_EVAL_HOOKS) {
+  const { id } = await context.params;
+  const internalCall = verifyInternalCallSignature(
+    id,
+    request.headers.get("x-ndr-internal-signature"),
+  );
+  if (!readEnv().ENABLE_EVAL_HOOKS && !internalCall) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const { id } = await context.params;
   if (!z.string().uuid().safeParse(id).success) {
     return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
   }
