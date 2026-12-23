@@ -7,6 +7,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   NEXT_PUBLIC_APP_URL: z.string().url().optional(),
   OPS_ACCESS_TOKEN: z.string().min(24).optional(),
+  CRON_SECRET: z.string().min(24).optional(),
   TMS_BASE_URL: z
     .string()
     .url()
