@@ -17,7 +17,7 @@ import { readEnv } from "@/lib/env";
 import { encryptJson, encryptText, decryptText } from "@/server/security/crypto";
 import { maskPii, redactForLogs } from "@/server/agent/pii";
 import { orchestrateCustomerReply } from "@/server/agent/orchestrator";
-import { isAllowedReattemptDate } from "@/server/agent/extractor";
+import { isAllowedReattemptDate, isStopRequest } from "@/server/agent/extractor";
 import {
   clarificationMessage,
   landmarkCapturedMessage,
@@ -138,16 +138,18 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
     }
 
+    // STOP must work even after a conversation is resolved or handed off.
+    const stopRequested = isStopRequest(parsed.data.text);
     if (
       conversation.status === "opted_out" ||
       conversation.optedOutAt ||
-      conversation.status === "closed" ||
-      conversation.status === "resolved"
+      (!stopRequested &&
+        (conversation.status === "closed" || conversation.status === "resolved"))
     ) {
       return NextResponse.json({ messages: [] });
     }
 
-    if (conversation.humanTakeoverActive) {
+    if (conversation.humanTakeoverActive && !stopRequested) {
       return NextResponse.json(
         {
           error: "This conversation is being handled by an operator.",
@@ -360,8 +362,12 @@ export async function POST(request: Request, context: RouteContext) {
       conversationStatus = "open";
     }
 
+    // Off-topic messages get a redirect and the bot stays in the chat.
+    // Only an explicit request for a person hands the conversation over.
     if (outcome.action === "redirect") {
       reply = clarificationMessage(responseLanguage);
+    }
+    if (outcome.action === "redirect" && outcome.wantsHuman) {
       conversationStatus = "handed_off";
       needsHuman = true;
     }

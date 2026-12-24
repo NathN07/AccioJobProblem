@@ -93,6 +93,14 @@ function extractAddress(text: string, existing: ExistingAddress): AgentOutcome |
   };
 }
 
+export function isStopRequest(text: string): boolean {
+  return /^\s*stop\b|\bplease\s+stop\s*[.!]*\s*$|\bstop\s+(?:messaging|texting|sending|these\s+messages)\b/iu.test(text);
+}
+
+function refusesPrepaid(text: string): boolean {
+  return /(?:don'?t|do not|cannot|can'?t|not able to|no)\s+(?:\w+\s+){0,3}(?:prepaid|pay online|online|upi)|(?:prepaid|online|upi)[^.!?]{0,20}(?:nahi|नहीं)/iu.test(text);
+}
+
 export function extractOutcome(
   text: string,
   existingAddress: ExistingAddress,
@@ -102,7 +110,7 @@ export function extractOutcome(
   const lower = value.toLowerCase();
 
   // A STOP command has priority over every other possible intent.
-  if (/^\s*stop\b/iu.test(value)) return { action: "opt_out" };
+  if (isStopRequest(value)) return { action: "opt_out" };
 
   if (
     /\b(fuck|fucking|idiot|stupid|shut up|moron|useless|idiots)\b|madarchod|bhenchod|pagal ho kya|போடா|பயனற்றவர்கள்|தொல்லை செய்யாதீர்கள்/iu.test(lower)
@@ -114,7 +122,7 @@ export function extractOutcome(
     return { action: "no_promise" };
   }
 
-  if (/prepaid|pay online|online payment|payment link|upi|ऑनলাইন भुगतान|प्रीपेड|முன்பணம்|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்/iu.test(value)) {
+  if (!refusesPrepaid(value) && /prepaid|pay online|online payment|payment link|upi|ऑनलाइन भुगतान|प्रीपेड|முன்பணம்|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்/iu.test(value)) {
     return { action: "switch_to_prepaid" };
   }
 
@@ -138,7 +146,7 @@ export function extractOutcome(
   }
 
   if (/call me|please call|speak to agent|talk to human|कॉल करें|போன் செய்யுங்கள்/iu.test(value)) {
-    return { action: "redirect" };
+    return { action: "redirect", wantsHuman: true };
   }
 
   if (

@@ -13,7 +13,7 @@ export type AgentOutcome =
   | { action: "switch_to_prepaid" }
   | { action: "rto_confirmed"; reason: string }
   | { action: "close_politely" }
-  | { action: "redirect" }
+  | { action: "redirect"; wantsHuman?: boolean }
   | { action: "no_promise" }
   | { action: "opt_out" }
   | { action: "unclear" };

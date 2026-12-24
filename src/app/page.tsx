@@ -3,7 +3,7 @@ export default function HomePage() {
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-16">
       <div className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600">
         <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        Milestone 1 · Foundation
+        NDR recovery · Web chat
       </div>
 
       <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
@@ -13,9 +13,9 @@ export default function HomePage() {
       </h1>
 
       <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">
-        Dellivery NDR Rescue is the foundation for a multilingual customer
-        conversation workflow, resilient TMS write-backs, and an operations
-        console.
+        Dellivery NDR Rescue reaches customers after a failed delivery in
+        their language, writes the result back to the TMS, and gives the
+        operations team a live console.
       </p>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
@@ -34,10 +34,9 @@ export default function HomePage() {
         ))}
       </div>
 
-      <p className="mt-10 text-sm text-slate-500">
-        The application scaffold is ready. Integration and conversation
-        functionality will be added in the next milestones.
-      </p>
+      <a href="/ops" className="mt-10 w-fit rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white">
+        Open operations console
+      </a>
     </main>
   );
 }

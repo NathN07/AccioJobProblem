@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { encryptText } from "@/server/security/crypto";
 import { maskPii } from "@/server/agent/pii";
+import { isStopRequest } from "@/server/agent/extractor";
 import { decryptPrivateData } from "@/server/services/conversations";
 import {
   createInternalCallSignature,
@@ -60,7 +61,7 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
   }
 
-  if (conversation.humanTakeoverActive) {
+  if (conversation.humanTakeoverActive && !isStopRequest(parsed.data.text)) {
     const [shipment] = await db
       .select()
       .from(shipments)
@@ -123,7 +124,10 @@ export async function POST(request: Request, context: Context) {
         "x-ndr-internal-signature":
           createInternalCallSignature(conversationId),
       },
-      body: JSON.stringify({ text: parsed.data.text }),
+      body: JSON.stringify({
+        text: parsed.data.text,
+        message_id: parsed.data.message_id,
+      }),
     },
   );
 
