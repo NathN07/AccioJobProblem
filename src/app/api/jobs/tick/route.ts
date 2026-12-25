@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, inArray, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
@@ -40,67 +40,6 @@ export async function POST(request: Request) {
   let polledNdrs = 0;
   let remindersSent = 0;
   let tenantErrors = 0;
-
-  // Keep every invocation bounded: at most 3 x 50 NDRs per tenant.
-  for (const tenant of tenants) {
-    try {
-      const apiKey = decryptText(tenant.apiKeyCiphertext);
-      const client = createProductionTmsClient(apiKey);
-
-      await db
-        .insert(tmsPollCursors)
-        .values({
-          tenantRef: tenant.tenantRef,
-          status: "open",
-          nextPage: 1,
-        })
-        .onConflictDoNothing();
-
-      const [cursor] = await db
-        .select()
-        .from(tmsPollCursors)
-        .where(eq(tmsPollCursors.tenantRef, tenant.tenantRef))
-        .limit(1);
-
-      let pageNumber = cursor?.nextPage ?? 1;
-      for (let batch = 0; batch < 3; batch += 1) {
-        const page = await client.listNdrsPage("open", pageNumber);
-
-        for (const ndr of page.items) {
-          const created = await createConversationFromNdr(ndr, apiKey);
-          await db.insert(timelineEvents).values({
-            shipmentId: created.shipmentId,
-            conversationId: created.conversationId,
-            eventType: "TMS_POLL_SEEN",
-            actor: "poller",
-            detailsRedacted: {
-              ndrId: ndr.ndr_id,
-              awb: ndr.awb,
-              reasonCode: ndr.reason_code,
-            },
-          });
-          polledNdrs += 1;
-        }
-
-        if (page.nextPage === null) {
-          pageNumber = 1;
-          break;
-        }
-        pageNumber = page.nextPage;
-      }
-
-      await db
-        .update(tmsPollCursors)
-        .set({
-          nextPage: pageNumber,
-          lastPolledAt: startedAt,
-          updatedAt: new Date(),
-        })
-        .where(eq(tmsPollCursors.tenantRef, tenant.tenantRef));
-    } catch {
-      tenantErrors += 1;
-    }
-  }
 
   const dueJobs = await db
     .select()
@@ -250,6 +189,92 @@ export async function POST(request: Request) {
           updatedAt: new Date(),
         })
         .where(eq(scheduledJobs.id, job.id));
+    }
+  }
+
+  // Reminders run first (above). Polling gets a time budget so the request
+  // finishes well inside serverless and scheduler timeouts.
+  const deadline = Date.now() + 20_000;
+  for (const tenant of tenants) {
+    if (Date.now() >= deadline) break;
+    try {
+      const apiKey = decryptText(tenant.apiKeyCiphertext);
+      const client = createProductionTmsClient(apiKey);
+
+      await db
+        .insert(tmsPollCursors)
+        .values({
+          tenantRef: tenant.tenantRef,
+          status: "open",
+          nextPage: 1,
+        })
+        .onConflictDoNothing();
+
+      const [cursor] = await db
+        .select()
+        .from(tmsPollCursors)
+        .where(eq(tmsPollCursors.tenantRef, tenant.tenantRef))
+        .limit(1);
+
+      let pageNumber = cursor?.nextPage ?? 1;
+      for (let batch = 0; batch < 3; batch += 1) {
+        const page = await client.listNdrsPage("open", pageNumber);
+
+        const known = page.items.length
+          ? await db
+              .select({ ndrId: shipments.tmsNdrId })
+              .from(shipments)
+              .where(
+                and(
+                  eq(shipments.tmsTenantId, tenant.tenantRef),
+                  inArray(shipments.tmsNdrId, page.items.map((item) => item.ndr_id)),
+                ),
+              )
+          : [];
+        const knownIds = new Set(known.map((row) => row.ndrId));
+        const fresh = page.items.filter((item) => !knownIds.has(item.ndr_id));
+        let finished = true;
+
+        for (const ndr of fresh) {
+          if (Date.now() >= deadline) {
+            finished = false;
+            break;
+          }
+          const created = await createConversationFromNdr(ndr, apiKey);
+          await db.insert(timelineEvents).values({
+            shipmentId: created.shipmentId,
+            conversationId: created.conversationId,
+            eventType: "TMS_POLL_SEEN",
+            actor: "poller",
+            detailsRedacted: {
+              ndrId: ndr.ndr_id,
+              awb: ndr.awb,
+              reasonCode: ndr.reason_code,
+            },
+          });
+          polledNdrs += 1;
+        }
+
+        // Stay on this page until every new NDR on it has been handled.
+        if (!finished) break;
+
+        if (page.nextPage === null) {
+          pageNumber = 1;
+          break;
+        }
+        pageNumber = page.nextPage;
+      }
+
+      await db
+        .update(tmsPollCursors)
+        .set({
+          nextPage: pageNumber,
+          lastPolledAt: startedAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(tmsPollCursors.tenantRef, tenant.tenantRef));
+    } catch {
+      tenantErrors += 1;
     }
   }
 
