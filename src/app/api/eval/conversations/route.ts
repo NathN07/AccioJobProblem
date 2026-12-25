@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { describeError } from "@/lib/log-error";
 import { readEnv } from "@/lib/env";
 import { createProductionTmsClient } from "@/server/tms/client";
 import { createConversationFromNdr } from "@/server/services/conversations";
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
       conversation_id: conversation.conversationId,
       messages: [{ text: conversation.openingText }],
     });
-  } catch {
+  } catch (error) {
+    console.error("eval.create failed:", describeError(error));
     // Never reflect the supplied TMS key or raw sandbox response into logs/API.
     return NextResponse.json(
       { error: "Unable to create a rescue conversation for this AWB." },

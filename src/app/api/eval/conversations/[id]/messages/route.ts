@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { describeError } from "@/lib/log-error";
 import { getDb } from "@/db";
 import {
   agentOutcomes,
@@ -582,7 +583,8 @@ export async function POST(request: Request, context: RouteContext) {
       .where(eq(conversations.id, conversation.id));
 
     return NextResponse.json({ messages: [{ text: reply }] });
-  } catch {
+  } catch (error) {
+    console.error("eval.message failed:", describeError(error));
     // Avoid leaking raw customer text, API keys, or upstream response bodies.
     return NextResponse.json(
       { error: "Unable to process this customer reply." },
