@@ -31,6 +31,7 @@ import {
 import type { AgentOutcome } from "@/server/agent/outcomes";
 import { createProductionTmsClient } from "@/server/tms/client";
 import { executeTmsOperation } from "@/server/tms/operations";
+import { isOutcomeApplied } from "@/server/tms/reconcile";
 import { decryptPrivateData } from "@/server/services/conversations";
 import { verifyInternalCallSignature } from "@/server/security/chat-token";
 
@@ -410,6 +411,7 @@ export async function POST(request: Request, context: RouteContext) {
           outcomeId: inbound.id,
           payload: outcome,
           payloadRedacted: safeOutcomePayload(outcome),
+          reconcile: (current: Record<string, unknown>) => isOutcomeApplied(outcome, current),
         };
 
         if (outcome.action === "new_slot") {
@@ -504,6 +506,15 @@ export async function POST(request: Request, context: RouteContext) {
         ? stopConfirmation(responseLanguage)
         : confirmationMessage(outcome, responseLanguage);
       if (outcome.action !== "opt_out") conversationStatus = "resolved";
+      if (outcome.action === "switch_to_prepaid") {
+        // Give the customer the payment link the TMS generated. The switch has
+        // already succeeded, so a failed lookup only omits the link.
+        const link = await client
+          .getShipment(shipment.awb)
+          .then((current) => current.payment_link)
+          .catch(() => null);
+        if (typeof link === "string" && link.startsWith("https://")) reply += "\n" + link;
+      }
     }
 
     if (outcome.action === "opt_out") {
