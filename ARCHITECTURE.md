@@ -72,9 +72,15 @@ The takeover flag is persisted per conversation. AI replies are paused while an 
 
 ### Hosting and background work
 
-The Next.js app is serverless. PostgreSQL is the durable state store. A scheduler (for example, QStash) calls `POST /api/jobs/tick` every five minutes with `Authorization: Bearer <CRON_SECRET>`. Each tick processes at most three NDR pages per tenant and a bounded batch of due reminders.
+The Next.js app is serverless. PostgreSQL is the durable state store. A scheduler (cron-job.org) calls `POST /api/jobs/tick` every five minutes with `Authorization: Bearer <CRON_SECRET>`. Each tick processes at most three NDR pages per tenant and a bounded batch of due reminders.
+
+### No reply
+
+One reminder is sent after 30 minutes. If the customer is still silent an hour later, the conversation is marked handed off for the NDR team.
 
 ## Known limits
+
+- Intent extraction is rule-based and tuned on the pilot conversations; unfamiliar phrasing gets a clarifying question.
 
 - Web chat is not WhatsApp Business; actual WhatsApp delivery requires a provider adapter.
 - Pincode writes proceed only when the TMS response contains an explicit positive serviceability value.

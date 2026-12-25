@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { extractOutcome } from "../src/server/agent/extractor";
+import { allowedReattemptDate, extractWithHistory } from "../src/server/agent/extractor";
 
 type GoldAction =
   | "reattempt"
@@ -71,27 +71,48 @@ const rows = readFileSync(inputPath, "utf8")
 // all offsets 0–3 inside the pilot's allowed non-Sunday scheduling window.
 const evaluationDate = new Date("2026-12-21T00:00:00+05:30");
 
+// Replay every customer turn the way the live agent does. The last actionable
+// outcome counts, and a rejected PIN code must never reach a write-back.
 const scored = rows.map((row) => {
-  const firstReply = row.customer_turns[0] ?? "";
-  const predicted = firstReply
-    ? extractOutcome(firstReply, { city: row.city ?? null }, evaluationDate)
-    : { action: "no_reply" as const };
+  const address = { city: row.city ?? null };
+  const history: string[] = [];
+  let final: ReturnType<typeof extractWithHistory> | null = null;
+  let wroteBadPincode = false;
 
-  const predictedAction = mapAction(predicted.action);
-  const actionCorrect = predictedAction === row.gold.action;
+  for (const turn of row.customer_turns) {
+    const outcome = extractWithHistory(turn, history, address, evaluationDate);
+    history.push(turn);
+    if (outcome.action === "unclear") continue;
+    final = outcome;
+    if (
+      outcome.action === "corrected_address" &&
+      outcome.pincode === row.gold.must_reject_pincode
+    ) {
+      wroteBadPincode = true;
+    }
+  }
+
+  const predictedAction = final ? mapAction(final.action) : row.customer_turns.length ? "redirect" : "no_reply";
 
   let fieldCorrect: boolean | null = null;
-  if (row.gold.action === "address_update" && predicted.action === "corrected_address") {
+  if (row.gold.action === "address_update") {
     fieldCorrect =
-      predicted.line1 === row.gold.line1 &&
-      predicted.landmark === row.gold.landmark &&
-      predicted.pincode === row.gold.pincode;
+      final?.action === "corrected_address" &&
+      final.line1 === row.gold.line1 &&
+      final.landmark === row.gold.landmark &&
+      final.pincode === row.gold.pincode &&
+      !wroteBadPincode;
+  } else if (row.gold.action === "reattempt") {
+    fieldCorrect =
+      final?.action === "new_slot" &&
+      final.date === allowedReattemptDate(evaluationDate, row.gold.day_offset ?? 0) &&
+      final.slot === row.gold.slot;
   }
 
   return {
     gold: row.gold.action,
     predicted: predictedAction,
-    actionCorrect,
+    actionCorrect: predictedAction === row.gold.action,
     fieldCorrect,
     language: row.language,
   };
@@ -114,13 +135,8 @@ for (const row of scored) {
   actionStats.set(row.gold, stat);
 }
 
-const addressRows = scored.filter((row) => row.gold === "address_update");
-const addressFieldRows = addressRows.filter((row) => row.fieldCorrect !== null);
-const addressFieldAccuracy =
-  addressFieldRows.length === 0
-    ? 0
-    : addressFieldRows.filter((row) => row.fieldCorrect).length /
-      addressFieldRows.length;
+const fieldRows = scored.filter((row) => row.fieldCorrect !== null);
+const fieldCorrectCount = fieldRows.filter((row) => row.fieldCorrect).length;
 
 const llmCost = Number(process.env.EVAL_LLM_COST_PER_CONVERSATION_INR ?? "0");
 const messageCost = Number(
@@ -152,10 +168,8 @@ console.log(
   "(" + (rescueRate * 100).toFixed(1) + "% of conversations)",
 );
 console.log(
-  "Address field exact match:",
-  addressFieldRows.length
-    ? (addressFieldAccuracy * 100).toFixed(1) + "%"
-    : "not scored",
+  "Slot and address fields exact:",
+  fieldCorrectCount + "/" + fieldRows.length,
 );
 console.log("\nPer-action accuracy");
 for (const [action, stat] of [...actionStats.entries()].sort()) {

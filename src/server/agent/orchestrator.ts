@@ -1,10 +1,11 @@
 import { detectLanguage } from "./language";
-import { extractWithHistory, missingSlotPart } from "./extractor";
+import { extractWithHistory, hasShortPincode, missingSlotPart } from "./extractor";
 import { extractWithOptionalModel } from "./model";
 import { maskPii } from "./pii";
 import {
   clarificationMessage,
   confirmationMessage,
+  invalidPincodeMessage,
   missingPartMessage,
   noPromiseMessage,
   politeClose,
@@ -81,6 +82,9 @@ export async function orchestrateCustomerReply(input: {
 
   const missing = outcome.action === "unclear" ? missingSlotPart(input.text) : null;
   if (missing) reply = missingPartMessage(missing, language);
+  if (outcome.action === "unclear" && hasShortPincode(input.text)) {
+    reply = invalidPincodeMessage(language);
+  }
 
   return {
     language,

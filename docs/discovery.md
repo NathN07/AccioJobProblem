@@ -49,6 +49,26 @@ The 2,000 seeded NDR events use five reason codes: CUSTOMER_NOT_REACHABLE (757),
 - **Privacy and brand trust:** names, phone numbers, emails and full addresses must not enter third-party AI prompts or routine logs; encrypt sensitive values at rest. Never promise refunds, discounts or free delivery.
 - **Scheduling:** reattempt dates are today through three days ahead in IST, excluding Sundays; supported slots are morning, afternoon and evening.
 
-## Verified TMS contract
+## What the kick-off call changed
 
-The sandbox docs specify Bearer-key authentication, tenant creation at POST /v1/sandbox/tenants, NDR lookup/feed routes, shipment/timeline reads, reattempt/address/payment-mode/RTO/opt-out writes, pincode serviceability, webhook registration and a sandbox NDR creation route. Writes accept an Idempotency-Key. Exact write response and shipment-timeline JSON shapes should be confirmed with a tenant key during integration testing before enabling live automation.
+| Heard on the call | Decision |
+|---|---|
+| A vendor's retry double-booked a courier | Every write has an idempotency key; after a lost response the shipment is read before retrying |
+| The webhook drops events | Poll every 5 minutes; webhooks only speed things up |
+| North replies in Hinglish, Tamil Nadu in Tamil, older customers in Hindi script | Four reply styles, detected from the customer's own message |
+| Customers get abusive | Close politely, no argument, no write-back |
+| "I never ordered this" | If they insist, mark RTO; do not argue |
+| Pincodes are often wrong | Ask again for 6 digits, then check serviceability before writing |
+| A 10% discount offer got billed back | Replies are fixed templates, so the bot cannot invent an offer |
+| One reminder, then the team | Reminder after 30 minutes; after another hour of silence, hand to ops |
+| Finance asks above ₹10 per rescue | Rule-based agent, no model cost; assumptions in the README |
+
+## Scoping trade-offs
+
+- **Rules before an LLM:** predictable, free and no customer text leaves the system. The cost is weaker handling of unusual phrasing, which gets a clarifying question.
+- **Web chat instead of WhatsApp:** no approved provider within five days.
+- **No voice calls:** reliable chat and write-back matter more for the pilot.
+
+## Week 1 measures
+
+Reach within 30 minutes; reply rate; share resolved without a human; share of replies the agent could not understand (reviewed daily to add phrases); write-back failures; wrong-outcome complaints; STOP rate.

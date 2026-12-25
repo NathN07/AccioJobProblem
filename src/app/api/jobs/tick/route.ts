@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, notExists } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
@@ -192,6 +192,43 @@ export async function POST(request: Request) {
     }
   }
 
+  // One reminder only: if the customer is still silent an hour later, the case
+  // goes to the NDR team. The customer can still reply afterwards.
+  const silent = await db
+    .update(conversations)
+    .set({ status: "handed_off", updatedAt: new Date() })
+    .where(
+      and(
+        inArray(conversations.status, ["open", "awaiting_customer"]),
+        isNotNull(conversations.reminderSentAt),
+        lte(conversations.reminderSentAt, new Date(Date.now() - 60 * 60 * 1_000)),
+        notExists(
+          db
+            .select({ id: messages.id })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.conversationId, conversations.id),
+                eq(messages.sender, "customer"),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ id: conversations.id, shipmentId: conversations.shipmentId });
+
+  if (silent.length) {
+    await db.insert(timelineEvents).values(
+      silent.map((row) => ({
+        shipmentId: row.shipmentId,
+        conversationId: row.id,
+        eventType: "HUMAN_TAKEOVER_REQUIRED",
+        actor: "scheduler",
+        detailsRedacted: { reason: "NO_REPLY_AFTER_REMINDER" },
+      })),
+    );
+  }
+
   // Reminders run first (above). Polling gets a time budget so the request
   // finishes well inside serverless and scheduler timeouts.
   const deadline = Date.now() + 20_000;
@@ -283,6 +320,7 @@ export async function POST(request: Request) {
     tenants: tenants.length,
     polledNdrs,
     remindersSent,
+    handedOffNoReply: silent.length,
     tenantErrors,
     ranAt: startedAt.toISOString(),
   });

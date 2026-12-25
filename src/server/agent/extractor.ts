@@ -59,8 +59,8 @@ function extractAddress(text: string, existing: ExistingAddress): AgentOutcome |
   const pincode = pincodeMatch[0];
 
   const marker =
-    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)(?:\s+is)?\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu;
-  const hinglishLandmark = /,\s*(.+?)\s+(?:ke\s+paas|के\s+पास|அருகில்)(?=,?\s*(?:pin|pincode|पिनकोड)?\s*[1-9]\d{5}|$)/iu;
+    /(?:near|landmark|पास|नज़दीक|पास में|அருகில்|அடையாளம்)(?:\s+is)?\s+(.+?)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu;
+  const hinglishLandmark = /,\s*([^,]+?)\s+(?:ke\s+paas|के\s+पास|அருகில்)(?=,?\s*(?:pin\s*code|pincode|pin|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு)?\s*[1-9]\d{5}|$)/iu;
   const landmarkMatch = marker.exec(text) ?? hinglishLandmark.exec(text);
 
   const landmark =
@@ -72,6 +72,9 @@ function extractAddress(text: string, existing: ExistingAddress): AgentOutcome |
   // inside line1. If no marker is present, retain the text before the PIN.
   let line1 = text.slice(0, landmarkMatch?.index ?? pincodeMatch.index);
   line1 = line1
+    // Drop the complaint sentence customers put before the address.
+    .replace(/^[^,.!।]*?(?:missing|galat|wrong|गलत|தவறு)[^,.!।]*[.!।]\s*/iu, "")
+    .replace(/^(?:full\s+|correct\s+|new\s+)?address\s*(?:is|:)\s*/iu, "")
     .replace(/^the\s+address\s+is\s+wrong[.!\s]*/iu, "")
     .replace(/^address\s+(?:galat|wrong)\s+hai[.!\s]*/iu, "")
     .replace(/^ghar\s+ka\s+number\s+missing\s+tha[.!\s]*/iu, "")
@@ -91,6 +94,17 @@ function extractAddress(text: string, existing: ExistingAddress): AgentOutcome |
     city: existing.city,
     pincode,
   };
+}
+
+const SHORT_PINCODE = /,?\s*(?:pin\s*code|pincode|pin|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு)\s*(?:is|:)?\s*\d{1,5}(?!\d)|,\s*\d{4,5}\s*[.!]?\s*$/iu;
+
+/** The customer typed an address whose PIN code is shorter than 6 digits. */
+export function hasShortPincode(text: string): boolean {
+  return SHORT_PINCODE.test(text) && !/\b[1-9]\d{5}\b/.test(text);
+}
+
+function stripShortPincode(text: string): string {
+  return text.replace(SHORT_PINCODE, "");
 }
 
 export function isStopRequest(text: string): boolean {
@@ -113,7 +127,7 @@ export function extractOutcome(
   if (isStopRequest(value)) return { action: "opt_out" };
 
   if (
-    /\b(fuck|fucking|idiot|stupid|shut up|moron|useless|idiots)\b|madarchod|bhenchod|pagal ho kya|போடா|பயனற்றவர்கள்|தொல்லை செய்யாதீர்கள்/iu.test(lower)
+    /\b(fuck|fucking|idiot|stupid|shut up|moron|useless|idiots)\b|madarchod|bhenchod|pagal ho kya|\bbekaa?r\b|dimaa?g mat (?:khao|kharab)|go to hell|worst (?:company|service)|बेकार|बकवास|போடா|பயனற்றவர்கள்|தொல்லை செய்யாதீர்கள்/iu.test(lower)
   ) {
     return { action: "close_politely" };
   }
@@ -122,7 +136,7 @@ export function extractOutcome(
     return { action: "no_promise" };
   }
 
-  if (!refusesPrepaid(value) && /prepaid|pay online|online payment|payment link|upi|ऑनलाइन भुगतान|प्रीपेड|முன்பணம்|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்/iu.test(value)) {
+  if (!refusesPrepaid(value) && /prepaid|pay online|online pay|online payment|payment link|upi|ऑनलाइन भुगतान|प्रीपेड|முன்பணம்|ஆன்லைனில் செலுத்த|ஆன்லைன் பணம்/iu.test(value)) {
     return { action: "switch_to_prepaid" };
   }
 
@@ -140,7 +154,7 @@ export function extractOutcome(
   if (landmarkOnly?.[1]) return { action: "landmark", landmark: landmarkOnly[1].trim() };
 
   if (
-    /never ordered|did not order|didn't order|not my order|nobody ordered|do not want|don't want|not interested|cancel (?:it|this)|return (?:it|this)|send it back|confirm rto|मैंने ऑर्डर नहीं किया|ऑर्डर मेरा नहीं|वापस भेज|वापस ले जाइए|अब नहीं चाहिए|வேண்டாம்|நான் ஆர்டர் செய்யவில்லை/iu.test(value)
+    /never ordered|did not order|didn't order|not my order|nobody ordered|do not want|don't want|order (?:hi )?(?:nahi|nahin) (?:kiya|diya)|(?:nahi|nahin) chahiye|wapas (?:le ja|bhej)|cancel (?:karo|kar do|kardo)|ऑर्डर नहीं (?:किया|दिया)|रद्द (?:कर|कीजिए)|ரத்து செய்|ஆர்டர் செய்யவில்லை|not interested|cancel (?:it|this)|return (?:it|this)|send it back|confirm rto|मैंने ऑर्डर नहीं किया|ऑर्डर मेरा नहीं|वापस भेज|वापस ले जाइए|अब नहीं चाहिए|வேண்டாம்|நான் ஆர்டர் செய்யவில்லை/iu.test(value)
   ) {
     return { action: "rto_confirmed", reason: "Customer requested return." };
   }
@@ -150,7 +164,7 @@ export function extractOutcome(
   }
 
   if (
-    /cricket|score|match|recommend|phone|movie|weather|joke|भारत का मैच|क्रिकेट|போட்டி|கிரிக்கெட்|பரிந்துரை|மொபைல்/iu.test(value)
+    /cricket|score|match|मैच|மேட்ச்|recommend|phone|movie|weather|joke|भारत का मैच|क्रिकेट|போட்டி|கிரிக்கெட்|பரிந்துரை|மொபைல்/iu.test(value)
   ) {
     return { action: "redirect" };
   }
@@ -180,13 +194,17 @@ export function extractWithHistory(
   const direct = extractOutcome(text, existingAddress, now);
   // A bare PIN code must not be merged with the old (wrong) address when the
   // customer already typed the new one in an earlier message.
-  const pinOnly = /^\s*(?:pin\s*code|pincode|pin)?\s*(?:is|hai|:)?\s*[1-9]\d{5}\s*[.!]?\s*$/iu.test(text);
+  // A short message that is basically just a PIN ("Sorry, 411021 hai").
+  const pinOnly =
+    /\b[1-9]\d{5}\b/.test(text) && text.replace(/\b[1-9]\d{5}\b/, "").trim().length <= 25;
   if (pinOnly) {
     const typed = history
       .slice(-3)
       .filter((part) => parseDayOffset(part) === null && /\d|near|landmark|road|nagar|पास|அருகில்/iu.test(part));
     if (typed.length) {
-      const combined = extractAddress([...typed, text].join(", "), existingAddress);
+      const pin = text.match(/\b[1-9]\d{5}\b/)![0];
+      const earlierLines = typed.map(stripShortPincode);
+      const combined = extractAddress([...earlierLines, pin].join(", "), existingAddress);
       if (combined) return combined;
     }
   }
@@ -206,13 +224,15 @@ export function extractWithHistory(
 
   // Address sent in pieces: only try once a PIN code has been shared.
   const parts = [...history.slice(-3), text];
-  if (/\b[1-9]\d{5}\b/.test(parts.join(" "))) {
+  // A plain "yes, correct" must never rebuild an address from older messages.
+  const addsAddress = /\d|near|landmark|पास|அருகில்/iu.test(text);
+  if (addsAddress && /\b[1-9]\d{5}\b/.test(parts.join(" "))) {
     let landmark = existingAddress.landmark;
     const lines: string[] = [];
     for (const part of parts) {
       const only = part.match(/^\s*(?:landmark is|landmark:)\s*(.+)$/iu);
       if (only?.[1]) landmark = only[1].trim();
-      else if (parseDayOffset(part) === null && /\d|near|landmark|पास|அருகில்/iu.test(part)) lines.push(part);
+      else if (parseDayOffset(part) === null && /\d|near|landmark|पास|அருகில்/iu.test(part)) lines.push(stripShortPincode(part));
     }
     const combined = extractAddress(lines.join(", "), { ...existingAddress, landmark });
     if (combined) return combined;

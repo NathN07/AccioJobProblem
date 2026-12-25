@@ -20,6 +20,7 @@ import { maskPii, redactForLogs } from "@/server/agent/pii";
 import { orchestrateCustomerReply } from "@/server/agent/orchestrator";
 import { isAllowedReattemptDate, isStopRequest } from "@/server/agent/extractor";
 import {
+  alreadyRecordedMessage,
   clarificationMessage,
   landmarkCapturedMessage,
   confirmationMessage,
@@ -142,13 +143,19 @@ export async function POST(request: Request, context: RouteContext) {
 
     // STOP must work even after a conversation is resolved or handed off.
     const stopRequested = isStopRequest(parsed.data.text);
-    if (
-      conversation.status === "opted_out" ||
-      conversation.optedOutAt ||
-      (!stopRequested &&
-        (conversation.status === "closed" || conversation.status === "resolved"))
-    ) {
+    if (conversation.status === "opted_out" || conversation.optedOutAt) {
       return NextResponse.json({ messages: [] });
+    }
+    // A "yes, correct" after the write-back gets an acknowledgement, not a new action.
+    if (
+      !stopRequested &&
+      (conversation.status === "closed" || conversation.status === "resolved")
+    ) {
+      const language =
+        conversation.language === "unknown" ? "en" : conversation.language;
+      return NextResponse.json({
+        messages: [{ text: alreadyRecordedMessage(language) }],
+      });
     }
 
     if (conversation.humanTakeoverActive && !stopRequested) {

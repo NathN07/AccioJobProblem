@@ -8,16 +8,30 @@ A multilingual, privacy-first NDR rescue workflow for the India AI Open Round 2 
 
 | Requirement | Status |
 |---|---|
-| M1 — scaffold, schema and discovery | Implemented |
-| M2 — resilient TMS client, limiter, pagination and write reconciliation | Implemented |
-| M3 — multilingual agent, PII protection, STOP guardrail and eval APIs | Implemented |
-| M4 — customer chat, ops filters/timeline/KPIs and human takeover | Implemented |
-| M5 — polling/webhooks, one reminder, evaluation harness, architecture and deployment config | Implemented on feature branch |
-| WhatsApp Business delivery | Not included; current channel is a WhatsApp-style web chat |
+| M1 discovery note | Done: [docs/discovery.md](./docs/discovery.md) |
+| M2 TMS client (retries, backoff, rate limit, pagination, idempotent writes) | Done |
+| M3 multilingual agent (English, Hinglish, Hindi, Tamil), one reminder, polite close | Done, rule-based |
+| M4 write-back and per-shipment timeline | Done |
+| M5 ops console (filters, conversation view, takeover, metrics) | Done |
+| M6 safety (PII masking, no refund/discount promises, STOP) | Done |
+| G1 eval harness and cost per rescued shipment | Done; costs are stated assumptions |
+| G2 per-brand config | Allowed actions, supported languages, reminder on/off |
+| Bonus: pincode serviceability, Hindi/Tamil script replies | Done |
+| Bonus: outbound voice call | Not built |
+| Webhooks | Endpoint and registration built; polling is the path relied on |
+| WhatsApp Business delivery | Not included; WhatsApp-style web chat |
+
+## Evaluation results
+
+`npm run eval` replays every customer turn of the 300 pilot conversations: gold action 300/300, slot and address fields 152/152. The rules were written and tuned against these same conversations, so this is a regression score, not an estimate for unseen customers. Unclear messages get a clarifying question instead of an action.
+
+## Cost per rescued shipment (assumptions, not measurements)
+
+LLM ₹0 (rule-based). Messaging assumed ₹0.15 per outbound template, at most 2 per NDR: ₹0.30. Infrastructure assumed ₹4,000 per month over 2,000 NDRs: ₹2.00. Rescue rate 61% (share of pilot conversations ending in a slot, address or prepaid outcome). (0.30 + 2.00) / 0.61 = about ₹3.8, under the ₹10 line. A real pilot rescue rate will differ: it stays under ₹10 while the rate is above 23%.
 
 ## Stack
 
-Next.js 16.5.3, TypeScript, PostgreSQL (Supabase-compatible), Drizzle ORM, Zod, Tailwind CSS, Vitest and GitHub Actions. The app is Vercel-compatible; a scheduler calls the protected job endpoint.
+Next.js 16.5.3, TypeScript, PostgreSQL (Neon), Drizzle ORM, Zod, Tailwind CSS, Vitest and GitHub Actions. The app is Vercel-compatible; a scheduler calls the protected job endpoint.
 
 ## Local setup
 
@@ -124,11 +138,21 @@ Extract `sample_conversations.jsonl` from the supplied pilot ZIP locally. The ev
 
 ## Test logins
 
-No shared credentials are committed. Configure a private `OPS_ACCESS_TOKEN` in your local environment.
+- Live app: https://acciojobproblem.vercel.app
+- Operations console: `/ops`, demo token: `ADD-DEMO-OPS-TOKEN-BEFORE-SUBMITTING`
+- Health: `/api/health`
+
+The demo data is the TMS sandbox's synthetic data.
 
 ## AI usage log
 
-AI assistance was used to organize the supplied brief/transcript and draft code, tests and documentation. Pilot counts were computed from the supplied JSONL. The default runtime path is deterministic/mock; optional OpenAI prompts receive masked text only. Raw customer records are not committed to this repository.
+| Tool | Used for |
+|---|---|
+| GPT | First version: scaffold, schema, TMS client, agent, console, tests and draft docs |
+| Claude (Claude Code) | Code review and bug fixes (STOP handling, multi-turn replies, address parsing, lost TMS responses, no-reply handoff), UI redesign, tests, evaluation harness, documentation |
+| Me | Accounts, database, deployment, scheduler setup and live testing against the TMS sandbox |
+
+The running app uses deterministic rules (`LLM_PROVIDER=mock`), so no customer text goes to a third-party model. The optional OpenAI path receives masked text only.
 
 ## Documents
 

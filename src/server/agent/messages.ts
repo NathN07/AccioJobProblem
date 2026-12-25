@@ -203,3 +203,23 @@ export function missingPartMessage(part: "slot" | "day", language: Language): st
   };
   return messages[part][language];
 }
+
+export function invalidPincodeMessage(language: Language): string {
+  const messages: Record<Language, string> = {
+    en: "That PIN code looks incomplete. Please send the 6-digit PIN code.",
+    hinglish: "Pincode adhoora lag raha hai. Please 6 digit ka pincode bhej dijiye.",
+    hi: "पिनकोड अधूरा लग रहा है। कृपया 6 अंकों का पिनकोड भेजें।",
+    ta: "அஞ்சல் குறியீடு முழுமையாக இல்லை. 6 இலக்க குறியீட்டை அனுப்புங்கள்.",
+  };
+  return messages[language];
+}
+
+export function alreadyRecordedMessage(language: Language): string {
+  const messages: Record<Language, string> = {
+    en: "Thank you, your response is already recorded. Reply STOP to stop these messages.",
+    hinglish: "Dhanyavaad, aapka jawab record ho chuka hai. Messages band karne ke liye STOP likhein.",
+    hi: "धन्यवाद, आपका जवाब दर्ज हो चुका है। संदेश बंद करने के लिए STOP लिखें।",
+    ta: "நன்றி, உங்கள் பதில் பதிவு செய்யப்பட்டுள்ளது. செய்திகளை நிறுத்த STOP என அனுப்புங்கள்.",
+  };
+  return messages[language];
+}

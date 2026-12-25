@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   brands,
@@ -172,7 +172,7 @@ export async function createConversationFromNdr(
         eq(messages.sender, "assistant"),
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(messages.createdAt)
     .limit(1);
 
   if (existingAssistantMessage) {
