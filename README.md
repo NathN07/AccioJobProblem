@@ -139,7 +139,7 @@ Extract `sample_conversations.jsonl` from the supplied pilot ZIP locally. The ev
 ## Test logins
 
 - Live app: https://acciojobproblem.vercel.app
-- Operations console: `/ops`, demo token: `ADD-DEMO-OPS-TOKEN-BEFORE-SUBMITTING`
+- Operations console: `/ops`, demo token: `dbe2e2d1becc385663a08edea074399c`
 - Health: `/api/health`
 
 The demo data is the TMS sandbox's synthetic data.
