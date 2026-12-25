@@ -1,10 +1,11 @@
 import { detectLanguage } from "./language";
-import { extractOutcome } from "./extractor";
+import { extractWithHistory, missingSlotPart } from "./extractor";
 import { extractWithOptionalModel } from "./model";
 import { maskPii } from "./pii";
 import {
   clarificationMessage,
   confirmationMessage,
+  missingPartMessage,
   noPromiseMessage,
   politeClose,
   stopConfirmation,
@@ -20,6 +21,7 @@ type ExistingAddress = {
 
 export async function orchestrateCustomerReply(input: {
   text: string;
+  history?: string[];
   preferredLanguage?: string | null;
   reasonCode: string;
   address?: ExistingAddress;
@@ -35,7 +37,7 @@ export async function orchestrateCustomerReply(input: {
     pincode: input.address?.pincode,
   });
 
-  let outcome = extractOutcome(input.text, input.address ?? {});
+  let outcome = extractWithHistory(input.text, input.history ?? [], input.address ?? {});
   if (outcome.action === "unclear") {
     try {
       const modelOutcome = await extractWithOptionalModel({
@@ -76,6 +78,9 @@ export async function orchestrateCustomerReply(input: {
       terminal = outcome.action === "rto_confirmed";
       break;
   }
+
+  const missing = outcome.action === "unclear" ? missingSlotPart(input.text) : null;
+  if (missing) reply = missingPartMessage(missing, language);
 
   return {
     language,

@@ -19,6 +19,7 @@
     "eval": "tsx scripts/evaluate.ts"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "postgres": "^3.4.7",

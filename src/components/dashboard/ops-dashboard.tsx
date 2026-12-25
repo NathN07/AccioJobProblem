@@ -289,20 +289,20 @@ export default function OpsDashboard() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+      <header className="bg-slate-950 text-white">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white">D</div>
             <div>
               <p className="font-semibold tracking-tight">Dellivery NDR Rescue</p>
-              <p className="text-xs text-slate-500">Operations console</p>
+              <p className="text-xs text-white/60">Operations console</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-slate-500 sm:inline">Live refresh · 10 seconds</span>
+            <span className="hidden text-xs text-white/60 sm:inline">Live refresh · 10 seconds</span>
             <button
               onClick={logout}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-white/20 px-3 py-2 text-sm font-medium hover:bg-white/10"
             >
               Sign out
             </button>
@@ -347,9 +347,9 @@ export default function OpsDashboard() {
             ["Rescued", kpis.rescuedPercent.toFixed(1) + "%", kpis.rescued + " shipments with a rescue action"],
             ["Average time to resolve", duration(kpis.averageResolveSeconds), "Resolved and closed cases"],
           ].map(([label, value, caption]) => (
-            <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 [&:nth-child(3)]:border-blue-500 [&:nth-child(3)]:bg-blue-50">
               <p className="text-sm text-slate-500">{label}</p>
-              <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
+              <p className="mt-2 text-4xl font-extrabold tracking-tight">{value}</p>
               <p className="mt-1 text-xs text-slate-400">{caption}</p>
             </article>
           ))}
@@ -460,7 +460,7 @@ export default function OpsDashboard() {
                         const fromOperator = message.sender === "operator";
                         return (
                           <div key={message.id} className={"flex " + (fromCustomer ? "justify-end" : "justify-start")}>
-                            <div className={"max-w-[85%] rounded-2xl px-4 py-3 shadow-sm " + (fromCustomer ? "bg-blue-600 text-white" : fromOperator ? "border border-amber-200 bg-amber-50 text-slate-800" : "border border-slate-200 bg-white text-slate-800")}>
+                            <div className={"max-w-[85%] rounded-2xl px-4 py-3 shadow-sm " + (fromCustomer ? "bg-slate-900 text-white" : fromOperator ? "border border-amber-200 bg-amber-50 text-slate-800" : "border border-slate-200 bg-white text-slate-800")}>
                               <p className="mb-1 text-[10px] font-semibold uppercase opacity-60">{message.sender}</p>
                               <p className="whitespace-pre-wrap text-sm leading-6">{message.text}</p>
                               <p className="mt-2 text-right text-[10px] opacity-55">{displayTime(message.createdAt)}</p>

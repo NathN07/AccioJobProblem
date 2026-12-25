@@ -157,3 +157,65 @@ export function extractOutcome(
 
   return { action: "unclear" };
 }
+
+/** Which half of a delivery slot is still missing, if the customer gave one. */
+export function missingSlotPart(text: string): "slot" | "day" | null {
+  const hasDay = parseDayOffset(text) !== null;
+  const hasSlot = parseSlot(text) !== null;
+  if (hasDay === hasSlot) return null;
+  return hasDay ? "slot" : "day";
+}
+
+/**
+ * Customers often answer in pieces ("kal", then "shaam"). If the latest message
+ * is not enough on its own, combine it with their earlier messages. Only the
+ * latest message can trigger an action; history just fills the missing parts.
+ */
+export function extractWithHistory(
+  text: string,
+  history: string[],
+  existingAddress: ExistingAddress,
+  now = new Date(),
+): AgentOutcome {
+  const direct = extractOutcome(text, existingAddress, now);
+  // A bare PIN code must not be merged with the old (wrong) address when the
+  // customer already typed the new one in an earlier message.
+  const pinOnly = /^\s*(?:pin\s*code|pincode|pin)?\s*(?:is|hai|:)?\s*[1-9]\d{5}\s*[.!]?\s*$/iu.test(text);
+  if (pinOnly) {
+    const typed = history
+      .slice(-3)
+      .filter((part) => parseDayOffset(part) === null && /\d|near|landmark|road|nagar|पास|அருகில்/iu.test(part));
+    if (typed.length) {
+      const combined = extractAddress([...typed, text].join(", "), existingAddress);
+      if (combined) return combined;
+    }
+  }
+  if (direct.action !== "unclear" && direct.action !== "landmark") return direct;
+
+  const earlier = [...history].reverse();
+  const currentDay = parseDayOffset(text);
+  const currentSlot = parseSlot(text);
+  if (currentDay !== null || currentSlot !== null) {
+    const day = currentDay ?? earlier.map(parseDayOffset).find((v) => v !== null) ?? null;
+    const slot = currentSlot ?? earlier.map(parseSlot).find((v) => v !== null) ?? null;
+    if (day !== null && slot) {
+      const date = allowedReattemptDate(now, day);
+      return date ? { action: "new_slot", date, slot } : { action: "unclear" };
+    }
+  }
+
+  // Address sent in pieces: only try once a PIN code has been shared.
+  const parts = [...history.slice(-3), text];
+  if (/\b[1-9]\d{5}\b/.test(parts.join(" "))) {
+    let landmark = existingAddress.landmark;
+    const lines: string[] = [];
+    for (const part of parts) {
+      const only = part.match(/^\s*(?:landmark is|landmark:)\s*(.+)$/iu);
+      if (only?.[1]) landmark = only[1].trim();
+      else if (parseDayOffset(part) === null && /\d|near|landmark|पास|அருகில்/iu.test(part)) lines.push(part);
+    }
+    const combined = extractAddress(lines.join(", "), { ...existingAddress, landmark });
+    if (combined) return combined;
+  }
+  return direct;
+}

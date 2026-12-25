@@ -185,3 +185,21 @@ export function landmarkCapturedMessage(language: Language): string {
   };
   return messages[language];
 }
+
+export function missingPartMessage(part: "slot" | "day", language: Language): string {
+  const messages: Record<"slot" | "day", Record<Language, string>> = {
+    slot: {
+      en: "Sure. Which time suits you: morning, afternoon or evening?",
+      hinglish: "Theek hai. Kaunsa time sahi rahega: morning, afternoon ya evening?",
+      hi: "ठीक है। कौन-सा समय सही रहेगा: सुबह, दोपहर या शाम?",
+      ta: "சரி. எந்த நேரம் வசதியானது: காலை, மதியம் அல்லது மாலை?",
+    },
+    day: {
+      en: "Sure. Which day suits you: today, tomorrow or the day after?",
+      hinglish: "Theek hai. Kis din bhejein: aaj, kal ya parso?",
+      hi: "ठीक है। किस दिन भेजें: आज, कल या परसों?",
+      ta: "சரி. எந்த நாள் வசதியானது: இன்று, நாளை அல்லது நாளை மறுநாள்?",
+    },
+  };
+  return messages[part][language];
+}

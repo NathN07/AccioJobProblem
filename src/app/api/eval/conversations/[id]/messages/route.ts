@@ -265,8 +265,17 @@ export async function POST(request: Request, context: RouteContext) {
       detailsRedacted: { messageId: inbound.id, source: "eval_api" },
     });
 
+    const previous = await db
+      .select({ id: messages.id, body: messages.bodyCiphertext })
+      .from(messages)
+      .where(and(eq(messages.conversationId, conversation.id), eq(messages.sender, "customer")))
+      .orderBy(messages.createdAt);
+
     const decision = await orchestrateCustomerReply({
       text: parsed.data.text,
+      history: previous
+        .filter((row) => row.id !== inbound.id)
+        .map((row) => decryptText(row.body)),
       preferredLanguage: conversation.language,
       reasonCode: shipment.reasonCode,
       address: {
@@ -489,6 +498,7 @@ export async function POST(request: Request, context: RouteContext) {
       conversationStatus = "awaiting_customer";
     } else if (outcome.action === "unclear") {
       reply = reply || clarificationMessage(responseLanguage);
+      conversationStatus = needsHuman ? "handed_off" : "awaiting_customer";
     } else if (isWritableOutcome(outcome) && writeSucceeded) {
       reply = outcome.action === "opt_out"
         ? stopConfirmation(responseLanguage)

@@ -1,13 +1,31 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
 
-:root {
-  color-scheme: light;
-  --background: #f7f8fa;
-  --foreground: #172033;
-}
+/* Brand theme: ink navy neutrals with a rescue-orange accent. Remapping the
+   slate and blue scales restyles every screen consistently. */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
 
-* {
-  box-sizing: border-box;
+  --color-slate-50: #f7f5f1;
+  --color-slate-100: #efebe4;
+  --color-slate-200: #e2ddd3;
+  --color-slate-300: #c9c3b8;
+  --color-slate-400: #8d8a86;
+  --color-slate-500: #62636b;
+  --color-slate-600: #474b58;
+  --color-slate-700: #313747;
+  --color-slate-800: #1f2638;
+  --color-slate-900: #141a2b;
+  --color-slate-950: #0c111f;
+
+  --color-blue-50: #fff3ec;
+  --color-blue-100: #ffe3d3;
+  --color-blue-200: #ffc5a6;
+  --color-blue-300: #ffa274;
+  --color-blue-400: #ff7f43;
+  --color-blue-500: #f4621f;
+  --color-blue-600: #d94f10;
+  --color-blue-700: #ad3d0c;
 }
 
 html,
@@ -17,7 +35,19 @@ body {
 
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-slate-50);
+  color: var(--color-slate-900);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 2px;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
 }
